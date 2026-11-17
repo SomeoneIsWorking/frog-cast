@@ -1,7 +1,7 @@
 package main
 
 // Minimal qBittorrent Web API (v2) client used by the remote API's /torrent/*
-// endpoints. It supports just what wails-cast needs: log in, add a magnet link,
+// endpoints. It supports just what frog-cast needs: log in, add a magnet link,
 // and list torrents with their download progress.
 //
 // The client keeps a session cookie (SID) and transparently re-authenticates
@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"wails-cast/pkg/castapi"
+	"frog-cast/pkg/castapi"
 )
 
 // TorrentStatus is the subset of a qBittorrent torrent we expose to clients.
@@ -37,7 +37,7 @@ type qbtClient struct {
 }
 
 // newQbtClient builds a client from the given credentials. baseURL must be a
-// non-empty Web UI URL (e.g. "[quote removed]").
+// non-empty Web UI URL (e.g. "http://127.0.0.1:8080").
 func newQbtClient(baseURL, user, pass string) (*qbtClient, error) {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
