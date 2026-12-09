@@ -33,6 +33,7 @@ S003 is the current focus.
 | S016 | Torrent submissions enter the same managed media workflow | partial | S015 | G001 |
 | S017 | Remote API access is authenticated by token and advertised only through the configured scope | partial | S006 | G001 |
 | S018 | A headless instance runs as a systemd user service and serves remote clients with no window | partial | S006 | G001 |
+| S019 | Frog Cast Remote (Android) browses the library, casts, and controls playback, tracks, volume and recast | partial | S006 | G001 |
 
 ## Capability details
 
@@ -139,6 +140,13 @@ protocol controls for scope, authentication, and the complete endpoint set are a
 cast receiver with no Wails window; `tools/install_service.py` installs it as
 `packaging/systemd/frog-cast.service`. Verified on Fedora: the unit stays active
 across restarts, answers on the LAN, holds no display connection, and a remote
-`/play` hosts a stream that decodes from another client. Gap: a remotely started
-cast to the TV has not been watched playing yet, and pages that need a browser
-engine are refused headless (the controller extracts them).
+`/play` hosts a stream that decodes from another client, and the user watched a
+cast to the TV through it (plan 0001). Gap: pages that need a browser engine are
+refused headless (the controller extracts them); issue 0008.
+
+### S019 — Frog Cast Remote
+
+The Fyne app in `cmd/mobile` (README_MOBILE.md) is installed on the user's phone
+at 677bd9b: library, play sheet, Playing with volume steps, tracks, downloads and
+Recast (plans 0003, 0005, 0007). Gap: the bottom sheets and Playing card were
+checked in renders against the instance, not yet on the phone's screen.
