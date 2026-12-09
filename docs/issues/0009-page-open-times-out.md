@@ -17,7 +17,7 @@ shows "Something went wrong" with `GET http://192.168.1.107:9999/track-info?id=<
 exceeded (Client.Timeout exceeded while awaiting headers)`. Expected: the instance answers 409 for a
 page it can't extract and the page opens in the phone's WebView.
 
-Cause: the phone was rejoining Wi-Fi when Open was tapped (its Wi-Fi network was created at
-13:49:11 local, inside the 12 s client timeout), so the request to the instance's LAN address never
-got an answer. The instance answers the same request with 409 in 31 ms, and the same tap on the phone
+Cause: the phone's Wi-Fi was off when Open was tapped (user, 2026-12-09: "[quote removed]"
+; its Wi-Fi network came up at 13:49:11 local), so the request to the instance's
+LAN address went out over mobile data and never got an answer. The instance answers the same request with 409 in 31 ms, and the same tap on the phone
 a minute later opened the page in the WebView. No product defect; the error text is Go's raw timeout.
