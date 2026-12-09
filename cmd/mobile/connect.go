@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -30,11 +32,37 @@ func (u *ui) showConnect() {
 	token.SetPlaceHolder("Token (if the instance has one)")
 	token.SetText(prefs.String(prefToken))
 
+	// connect opens the instance's screens once it answers; until then the
+	// instance list stays, saying it is connecting or why it can't.
+	connecting := widget.NewLabel("")
+	connecting.Importance = widget.LowImportance
+	connecting.Alignment = fyne.TextAlignCenter
+	connecting.Wrapping = fyne.TextWrapWord
+	connecting.Hide()
+	busy := false
 	connect := func(name, base string) {
-		prefs.SetString(prefBaseURL, base)
-		prefs.SetString(prefName, name)
-		prefs.SetString(prefToken, token.Text)
-		u.openSession(name, castapi.New(base, token.Text))
+		if busy {
+			return
+		}
+		busy = true
+		connecting.SetText("Connecting to " + name + "…")
+		connecting.Show()
+		client := castapi.New(base, token.Text)
+		go func() {
+			st, err := client.State()
+			fyne.Do(func() {
+				busy = false
+				if err != nil {
+					connecting.SetText(connectFailure(name, base, err))
+					return
+				}
+				connecting.Hide()
+				prefs.SetString(prefBaseURL, base)
+				prefs.SetString(prefName, name)
+				prefs.SetString(prefToken, token.Text)
+				u.openSession(name, client, st)
+			})
+		}()
 	}
 
 	// The last instance used; discovery corrects its address when the
@@ -128,8 +156,20 @@ func (u *ui) showConnect() {
 		again.Importance = widget.HighImportance
 		top = append(top, again)
 	}
+	top = append(top, connecting)
 
 	u.window.SetContent(container.New(layout.NewCustomPaddedLayout(12, 12, 14, 14), container.NewBorder(
 		container.NewVBox(top...), card(more), nil, nil, found)))
 	search()
+}
+
+// connectFailure says why an instance didn't let the phone in: no answer
+// (wrong network, instance off) or the instance's refusal.
+func connectFailure(name, base string, err error) string {
+	var unreachable *url.Error
+	if errors.As(err, &unreachable) {
+		return fmt.Sprintf("%s (%s) doesn't answer. Is the phone on the same Wi-Fi, and is the instance running?",
+			name, strings.TrimPrefix(base, "http://"))
+	}
+	return fmt.Sprintf("%s refused the connection: %v", name, err)
 }

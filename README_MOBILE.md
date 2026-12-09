@@ -46,7 +46,9 @@ outside the sheet or Back closes it.
 
 - **Connect**: searches the network on open (one-shot mDNS queries answered by
   unicast, so it works without Android's multicast lock), offers the last
-  instance used, or an address and token.
+  instance used, or an address and token. An instance's screens open only once
+  it answers; otherwise Connect says it doesn't answer (wrong Wi-Fi, instance
+  off) or why it refused.
 - **Library**: shows, then seasons, then episodes, from the instance's library
   tree. An episode opens the play sheet: cast target (remembered), audio,
   subtitles (the file beside the episode is picked by default) and quality.

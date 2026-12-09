@@ -67,7 +67,7 @@ func TestPlayingVolumeStepsAndRecast(t *testing.T) {
 	w := test.NewWindow(nil)
 	w.Resize(fyne.NewSize(390, 844))
 	u := &ui{fyneApp: a, window: w}
-	u.openSession("fake", castapi.New(srv.URL, ""))
+	u.openSession("fake", castapi.New(srv.URL, ""), &castapi.PlaybackState{Status: "STOPPED"})
 	p := u.session.playing
 	p.show(&castapi.PlaybackState{Status: "PLAYING", MediaName: "Film", DeviceURL: "tv", Volume: 0.07})
 	p.stepVolume(1)

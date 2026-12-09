@@ -49,7 +49,12 @@ func TestRenderScreens(t *testing.T) {
 	u.showConnect()
 	snap("1-connect")
 
-	u.openSession("fedora", castapi.New(*base, ""))
+	client := castapi.New(*base, "")
+	st, err := client.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.openSession("fedora", client, st)
 	s := u.session
 	time.Sleep(2 * time.Second)
 	s.tabs.Select(tabLibrary)
@@ -124,7 +129,12 @@ func TestRenderPlaying(t *testing.T) {
 	w := test.NewWindow(nil)
 	w.Resize(fyne.NewSize(390, 844))
 	u := &ui{fyneApp: a, window: w}
-	u.openSession("fedora", castapi.New(*base, ""))
+	client := castapi.New(*base, "")
+	st, err := client.State()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.openSession("fedora", client, st)
 	s := u.session
 	s.showPlaying()
 	s.playing.setPolling(false)

@@ -35,7 +35,7 @@ type session struct {
 	manage    *manageView
 }
 
-func (u *ui) openSession(name string, client *castapi.Client) {
+func (u *ui) openSession(name string, client *castapi.Client, st *castapi.PlaybackState) {
 	u.closeSession()
 	s := &session{ui: u, name: name, client: client}
 	s.targets = newTargetPicker(s)
@@ -58,24 +58,12 @@ func (u *ui) openSession(name string, client *castapi.Client) {
 	u.window.SetContent(container.NewBorder(s.appBar(), nil, nil, nil, s.tabs.content))
 
 	s.targets.load()
+	// Open on what's playing, if anything is; a shared link still wins.
+	if st.Status != "STOPPED" {
+		s.tabs.Select(tabPlaying)
+	}
 	u.takeShare()
-	// Open on what's playing, if anything is.
-	go func() {
-		st, err := client.State()
-		fyne.Do(func() {
-			if u.session != s {
-				return
-			}
-			if err != nil {
-				u.fail(err)
-				return
-			}
-			if st.Status != "STOPPED" {
-				s.tabs.Select(tabPlaying)
-			}
-			s.pollVisibleTab()
-		})
-	}()
+	s.pollVisibleTab()
 }
 
 // appBar names the instance, with a way back to the instance list.
