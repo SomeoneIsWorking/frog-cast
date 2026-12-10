@@ -9,7 +9,7 @@ created: 2026-11-24
 updated: 2026-11-24
 ---
 
-Found while answering the user, 2026-11-24: "[quote removed]"
+Found while answering the user's question, 2026-11-24, whether recast keeps the playback position.
 
 Cause: `app.go:handleChromecastMessage` set STOPPED on CLOSE without keeping the extrapolated
 position, and the TV only reports position on changes. Fix: CLOSE stores `extrapolatedPosition()`

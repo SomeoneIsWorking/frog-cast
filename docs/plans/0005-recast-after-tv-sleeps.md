@@ -5,7 +5,7 @@ status: done
 created: 2026-11-24
 ---
 
-User, 2026-11-24: "[quote removed]"
+User, 2026-11-24: a recast button is needed for when the TV goes to sleep after being paused too long.
 
 `App.Recast` (control action `recast`) casts the last media to the last device with the same
 choices at the last position (6c9bc81); the phone shows Recast on Playing and a "Last cast" card once

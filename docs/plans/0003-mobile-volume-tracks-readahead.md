@@ -5,7 +5,7 @@ status: done
 created: 2026-11-24
 ---
 
-User, 2026-11-24: "[quote removed]"
+User, 2026-11-24: the mobile app needs volume up and down buttons, because the TV's volume runs from 1 to 100 and is used around 7-8, which is hard to set with the slider in portrait. The Playing tab should show the active tracks and the download. Separately from mobile, the instance should download a little ahead to prevent stalls.
 
 - Volume − / + in 1-notch steps, sent one request at a time (a28a635).
 - Playing tab card with video, quality, audio and subtitles, and the page's download bars (a28a635).

@@ -9,7 +9,7 @@ created: 2026-11-24
 updated: 2026-11-24
 ---
 
-User, 2026-11-24, phone screenshot of the Tracks sheet: "[quote removed]"
+User, 2026-11-24, phone screenshot of the Tracks sheet: the track languages cannot be told apart there; the sheet should make them readable.
 
 Cause: HLS audio tracks were labelled by index, ignoring EXT-X-MEDIA NAME and LANGUAGE, and page
 subtitles were named after tokens in their URLs. Fix: `hls.AudioTrack.Label()` reads NAME/LANGUAGE
