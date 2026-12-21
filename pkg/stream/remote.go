@@ -29,6 +29,9 @@ type RemoteHandler struct {
 	VideoManager     *remote.TrackManager
 	AudioManager     *remote.TrackManager
 	StorageDirectory string
+	// timelineEpoch is the date-time of media time zero, shared by every track
+	// so the receiver lines them up by their real timestamps.
+	timelineEpoch time.Time
 }
 
 // NewRemoteHandler creates a new HLS handler
@@ -55,6 +58,7 @@ func NewRemoteHandler(
 		VideoManager:     videoManager,
 		AudioManager:     audioManager,
 		StorageDirectory: folders.Video(mediaManager.URL),
+		timelineEpoch:    time.Now(),
 	}, nil
 }
 
@@ -97,17 +101,37 @@ func (this *RemoteHandler) ServeTrackPlaylist(ctx context.Context, trackType str
 	playlist.Map = nil
 	playlist.Segments = make([]*hls.Segment, len(trackManager.Manifest.Segments))
 
-	cumulativeTime := 0.0
-	baseTime := time.Now()
+	// Each segment is placed at its media start time, read from the downloaded
+	// segment, because a source's declared durations can drift from its media
+	// (one source's video ran 0.65 s ahead of its declared timeline by 1400 s).
+	// A segment not yet downloaded is placed from its neighbours' declared
+	// durations.
+	segments := trackManager.Manifest.Segments
+	starts := make([]float64, len(segments))
+	firstKnown := -1
+	for index := range segments {
+		if start, ok := trackManager.SegmentStart(index); ok {
+			starts[index] = start
+			if firstKnown < 0 {
+				firstKnown = index
+			}
+		} else if index > 0 {
+			starts[index] = starts[index-1] + segments[index-1].Duration
+		}
+	}
+	for index := firstKnown - 1; index >= 0; index-- {
+		starts[index] = starts[index+1] - segments[index].Duration
+	}
 
-	for index, segment := range trackManager.Manifest.Segments {
+	for index, segment := range segments {
 		copy := *segment
-		// Add program date time for each segment to help with sync
-		segmentTime := baseTime.Add(time.Duration(cumulativeTime * float64(time.Second)))
+		if index+1 < len(segments) && starts[index+1] > starts[index] {
+			copy.Duration = starts[index+1] - starts[index]
+		}
+		segmentTime := this.timelineEpoch.Add(time.Duration(starts[index] * float64(time.Second)))
 		copy.ProgramDateTime = segmentTime.Format(time.RFC3339Nano)
 		copy.URI = urlhelper.UPrintf("/%s/segment_%d.ts", trackType, index)
 		playlist.Segments[index] = &copy
-		cumulativeTime += segment.Duration
 	}
 
 	return playlist.Generate(), nil
