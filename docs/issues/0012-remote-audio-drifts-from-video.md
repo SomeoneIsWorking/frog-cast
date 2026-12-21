@@ -1,7 +1,7 @@
 ---
 id: 0012
 title: A remote stream's audio drifts from its picture on the TV
-status: open
+status: resolved
 symptom: "Bolt (filmmakinesi) on the TV, half an hour in: audio about half a second off the picture"
 state_items: [S002, S010]
 tags: [remote, hls, sync]
@@ -27,4 +27,9 @@ by every track; each `EXTINF` becomes the gap to the next segment's start. A seg
 downloaded is placed from its neighbours' declared durations. Served after the fix, video segment
 200 sits at 1401.995 s from audio segment 0, its measured media start (was 1401.330 s).
 
-Recast at 38:20 on the TV; open until the player confirms the sync holds.
+Recast at 38:20 on the TV. The player confirmed 2026-12-21 that the offset is now much smaller,
+perhaps the constant 40 ms the transcode adds, and that this is acceptable.
+
+Left, optional: the remote transcode's mux shift differs by 40 ms between tracks (video 1.419 s,
+audio 1.379 s, from `-copyts` with ffmpeg's mpegts mux delay and the AAC encoder's priming).
+Removing it is not required.
