@@ -154,8 +154,9 @@ refused headless and the phone extracts them (S019).
 ### S019 — Frog Cast Remote
 
 The Fyne app in `cmd/mobile` (README_MOBILE.md) is installed on the user's phone
-at 677bd9b: library, play sheet, web pages (the instance extracts pages it has a
+at ddb085f: library, play sheet, web pages (the instance extracts pages it has a
 script for; any other page opens in the phone's WebView, and the stream it requests
 goes to `/extracted`, `pkg/webextract`), Playing with volume steps, tracks,
-downloads and Recast (plans 0003, 0005, 0007). Gap: the bottom sheets and Playing card were
+downloads and Recast (plans 0003, 0005, 0007). Downloads lists the instance's films (plan 0016).
+Gap: the bottom sheets, the film list and Playing card were
 checked in renders against the instance, not yet on the phone's screen.
