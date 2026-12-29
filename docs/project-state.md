@@ -103,7 +103,8 @@ coverage remains incomplete.
 ### S011 — Transcoding and cache reuse
 
 Transcoding and reusable output caching are implemented. The cache is on disk in the user's cache folder, not in
-the temp folder, which is memory on Fedora (asked for by the user, 2026-12-29); unused films go after 14 days. Gap: the codec matrix, invalidation, and
+the temp folder, which is memory on Fedora (asked for by the user, 2026-12-29); films stay until the
+user deletes them, never by age (the user, 2026-12-29). Gap: the codec matrix, invalidation, and
 partial-failure behavior lack a canonical gate.
 
 ### S012 — Durable downloads

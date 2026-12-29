@@ -1,5 +1,5 @@
-The cache is `frog-cast/media` in the user's cache folder (`~/.cache` on Linux, `~/Library/Caches` on macOS). A film
-neither cast nor downloaded into for 14 days is removed when the app starts or a cast begins (`pkg/folders/expiry.go`).
+The cache is `frog-cast/media` in the user's cache folder (`~/.cache` on Linux, `~/Library/Caches` on macOS). Films
+stay until the user deletes them; nothing removes them by age.
 
 - {hash}/
   - (R) extraction.json
