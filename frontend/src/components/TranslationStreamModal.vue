@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { X, Download, Languages, Square } from "lucide-vue-next";
-import {
-  ExportEmbeddedSubtitles,
-  GenerateTranslationPrompt,
-  ProcessPastedTranslation,
-} from "../../wailsjs/go/main/App";
+import { instanceService } from "@/services/instance";
 import { useToast } from "vue-toastification";
 import { useCastStore } from "@/stores/cast";
 import { useSettingsStore } from "@/stores/settings";
@@ -36,7 +32,10 @@ const handleExportSubtitles = async () => {
 
   isExporting.value = true;
   try {
-    await ExportEmbeddedSubtitles(trackInfo.value.Path);
+    await instanceService.exportSubtitles(
+      castStore.optionsSource,
+      trackInfo.value.Path
+    );
     toast.success("Subtitles exported successfully!");
   } finally {
     isExporting.value = false;
@@ -51,7 +50,11 @@ const handleTranslateSubtitles = async () => {
   }
 
   try {
-    await translationStore.start(trackInfo.value.Path, targetLanguage.value);
+    await translationStore.start(
+      trackInfo.value.Path,
+      targetLanguage.value,
+      castStore.optionsSource
+    );
     toast.info(`Translation started for ${targetLanguage.value}`);
   } catch (error: any) {
     toast.error(`Failed to start translation: ${error?.message || error}`);
@@ -65,7 +68,8 @@ const handleCancelTranslation = async () => {
 const handleGeneratePrompt = async () => {
   if (!trackInfo.value) return;
   try {
-    const prompt = await GenerateTranslationPrompt(
+    const prompt = await instanceService.translationPrompt(
+      castStore.optionsSource,
       trackInfo.value.Path,
       targetLanguage.value
     );
@@ -83,7 +87,8 @@ const handleProcessPasted = async () => {
     return;
   }
   try {
-    await ProcessPastedTranslation(
+    await instanceService.sendTranslation(
+      castStore.optionsSource,
       trackInfo.value.Path,
       targetLanguage.value,
       pastedAnswer.value

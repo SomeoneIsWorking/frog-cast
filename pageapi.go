@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 
@@ -17,7 +16,7 @@ func (h *HTTPServer) readyWebPage(w http.ResponseWriter, id string) bool {
 	if !isWebURL(id) {
 		return true
 	}
-	if err := h.app.readyPage(id, 0, 0, false); err != nil {
+	if err := h.app.readyToOpen(id, false); err != nil {
 		writeCastError(w, err)
 		return false
 	}
@@ -93,38 +92,18 @@ func (h *HTTPServer) handleDownload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "url must be a web page and type video or audio"})
 		return
 	}
-	// A status read uses the stored extraction only: probing the site on every
-	// poll is slow, and a failed probe would drop the cache mid-download.
-	if r.Method == http.MethodGet && !h.app.RemoteManager.HasExtraction(req.URL) {
-		writeCastError(w, fmt.Errorf("%s isn't extracted on this instance: %w", req.URL, castapi.ErrNeedsExtraction))
-		return
-	}
-	if r.Method == http.MethodPost && !h.readyWebPage(w, req.URL) {
-		return
-	}
 	var status *castapi.DownloadStatus
 	var err error
 	if r.Method == http.MethodPost {
-		status, err = h.app.SetDownload(req)
+		status, err = h.app.setDownload(req, false)
 	} else {
 		status, err = h.app.Download(req.URL, req.Type, req.Track)
 	}
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: err.Error()})
+		writeCastError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
-}
-
-// handleDownloads lists the page tracks this instance has downloaded or is
-// downloading.
-// GET /downloads → castapi.DownloadsResponse
-func (h *HTTPServer) handleDownloads(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "method not allowed"})
-		return
-	}
-	writeJSON(w, http.StatusOK, castapi.DownloadsResponse{Items: h.app.Downloads()})
 }
 
 func downloadStatus(s *remote.DownloadStatusQeuryResponse) castapi.DownloadStatus {

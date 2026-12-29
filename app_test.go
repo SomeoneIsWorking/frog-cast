@@ -560,9 +560,8 @@ func TestDownloadFetchesAPageTrack(t *testing.T) {
 	}
 }
 
-// The downloads list names every page track downloaded since start, and the
-// history and cache endpoints read and clear this instance's.
-func TestDownloadsHistoryAndCacheEndpoints(t *testing.T) {
+// The history and cache endpoints read and clear this instance's.
+func TestHistoryAndCacheEndpoints(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.RemoteManager = remote.NewManager(true)
 	h := NewHTTPServer(a)
@@ -582,12 +581,6 @@ func TestDownloadsHistoryAndCacheEndpoints(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var downloads castapi.DownloadsResponse
-	get(h.handleDownloads, "/downloads", &downloads)
-	if len(downloads.Items) != 1 || downloads.Items[0].URL != page || downloads.Items[0].Type != "video" || downloads.Items[0].Total != 1 {
-		t.Fatalf("downloads = %+v", downloads.Items)
-	}
-
 	a.historyStore.Add(page, "Film 45", &options.CastOptions{})
 	a.historyStore.Add("/media/show/e01.mkv", "E01", &options.CastOptions{})
 	var history castapi.HistoryResponse
@@ -611,9 +604,6 @@ func TestDownloadsHistoryAndCacheEndpoints(t *testing.T) {
 	}
 	if stats.Total != 0 {
 		t.Fatalf("cache after clearing all = %+v", stats)
-	}
-	if got := a.RemoteManager.Downloads(); len(got) != 0 {
-		t.Fatalf("downloads after clearing the cache = %+v", got)
 	}
 }
 
@@ -661,9 +651,6 @@ func TestPlayURLWithExpiredStreamNeedsExtraction(t *testing.T) {
 	var er castapi.ErrorResponse
 	if err := json.Unmarshal(rec.Body.Bytes(), &er); err != nil || !er.NeedsExtraction || !strings.Contains(er.Error, "403") {
 		t.Fatalf("body = %s", rec.Body)
-	}
-	if a.RemoteManager.HasExtraction(page) {
-		t.Fatal("expired extraction kept")
 	}
 	if len(fake.loads) != 0 {
 		t.Fatalf("loaded %d times", len(fake.loads))

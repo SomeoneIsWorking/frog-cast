@@ -1,41 +1,35 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import { useToast } from "vue-toastification";
 import { useCastStore } from "../stores/cast";
-import { useHistoryStore } from "../stores/history";
+import { useLibraryStore } from "../stores/library";
 import { ArrowRightCircle } from "lucide-vue-next";
 import FileSelector from "./FileSelector.vue";
 import History from "./History.vue";
 import LoadingIcon from "./LoadingIcon.vue";
-import { isAcceptedFileWithHttp } from "@/utils/file";
+import { isAcceptedFileWithHttp, isWebUrl } from "@/utils/file";
 const emit = defineEmits<{
   options: [];
 }>();
 
 const store = useCastStore();
-const historyStore = useHistoryStore();
+const libraryStore = useLibraryStore();
+const toast = useToast();
 const selectedFile = ref("");
 const isLoading = ref(false);
 
-const handleCast = async (mediaPath: string) => {
-  if (!store.selectedDevice) return;
-  if (isLoading.value) return;
+const isRemote = computed(() => libraryStore.browseSource.kind === "remote");
 
-  isLoading.value = true;
-  try {
-    await store.prepareFromThisMachine(mediaPath);
-    emit("options");
-  } finally {
-    isLoading.value = false;
+// open readies a file, page or history entry of the chosen instance.
+const open = async (path: string) => {
+  if (isLoading.value) return;
+  if (!isRemote.value && !store.selectedDevice) {
+    toast.warning("Select a device in the Devices tab first.");
+    return;
   }
-};
-
-const handleHistorySelect = async (path: string) => {
-  const source = historyStore.source;
-  if (source.kind === "local") return await handleCast(path);
-  if (isLoading.value) return;
   isLoading.value = true;
   try {
-    await store.prepareHistoryItem(path, source);
+    await store.prepare(path, libraryStore.browseSource);
     emit("options");
   } finally {
     isLoading.value = false;
@@ -60,13 +54,14 @@ const acceptedExtensions = [
       <FileSelector
         v-model="selectedFile"
         :accepted-extensions="acceptedExtensions"
+        :url-only="isRemote"
       >
         <button
-          @click="handleCast(selectedFile)"
+          @click="open(selectedFile)"
           :disabled="
             !selectedFile ||
             isLoading ||
-            !store.selectedDevice ||
+            (isRemote && !isWebUrl(selectedFile)) ||
             !isAcceptedFileWithHttp(selectedFile, acceptedExtensions)
           "
           class="btn-primary"
@@ -80,7 +75,7 @@ const acceptedExtensions = [
 
     <!-- History Section -->
     <div class="flex-1 overflow-hidden">
-      <History @select="handleHistorySelect" />
+      <History @select="open" />
     </div>
   </div>
 </template>

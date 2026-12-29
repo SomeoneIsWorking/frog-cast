@@ -71,7 +71,13 @@ without a graphical session. Pages that need a browser engine to find their
 stream are refused with the needs-extraction error, and the phone or desktop
 app extracts them and sends the result. The stream address given to the TV is
 worked out per cast from the route to it, so a service started at boot before
-the network is up still casts.
+the network is up still casts. For a second instance on one machine, give it its
+own `XDG_CONFIG_HOME` and `XDG_CACHE_HOME`, `--media-port N` and `--private` (no
+mDNS).
+
+Downloaded films stay until deleted by hand. The setting Delete Unused Films
+(off by default) deletes a film neither cast nor downloaded into for 7, 14 or 30
+days, never one being cast or downloaded.
 
 To build it, install it to `~/.local/bin/frog-cast` and run it as the systemd
 user unit `packaging/systemd/frog-cast.service`:

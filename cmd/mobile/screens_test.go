@@ -105,7 +105,7 @@ func TestRenderScreens(t *testing.T) {
 	s.web.link.SetText("https://www.example.test/film/sevimli-canavarlar-monsters-inc-2/")
 	snap("10-web")
 	// A page the instance has extracted before; reading its tracks is read-only.
-	s.web.openPage("https://www.fullhdfilmizlesene.now/film/sevimli-canavarlar-monsters-inc-2/")
+	s.web.openPage("https://www.fullhdfilmizlesene.now/film/sevimli-canavarlar-monsters-inc-2/", nil)
 	snap("11-cast-options")
 	u.closeSession()
 }

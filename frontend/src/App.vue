@@ -10,23 +10,29 @@ import Settings from "./components/Settings.vue";
 import ConfirmModal from "./components/ConfirmModal.vue";
 import Footer from "./components/Footer.vue";
 import { useConfirm } from "./composables/useConfirm";
+import type { Device } from "./services/device";
 import { Tv, Video, Play, Settings as SettingsIcon, DownloadIcon, BookOpen } from "lucide-vue-next";
+import InstanceBar from "./components/InstanceBar.vue";
+import { useLibraryStore } from "./stores/library";
 import DownloadsPanel from "./components/DownloadsPanel.vue";
 
 const store = useCastStore();
+const libraryStore = useLibraryStore();
 const activeTab = ref<"devices" | "files" | "library" | "options">("devices");
 const showSettings = ref(false);
 const showDownloads = ref(false);
 const { showConfirmModal, confirmOptions, isConfirmLoading } = useConfirm();
 
-onMounted(() => {
+onMounted(async () => {
   store.checkFFmpeg();
   store.discoverDevices();
-  store.attachToRemotePlayback();
+  await libraryStore.discoverSources();
+  await store.chooseCastingInstance();
 });
 
-const selectDevice = (device: any) => {
-  store.selectDevice(device);
+// Without a device: a cast target of the chosen instance was picked.
+const selectDevice = (device?: Device) => {
+  if (device) store.selectDevice(device);
   activeTab.value = "files";
 };
 </script>
@@ -63,6 +69,7 @@ const selectDevice = (device: any) => {
             </button>
           </div>
         </div>
+        <InstanceBar class="mt-4" />
       </header>
 
       <!-- Playback Control (shown when something is playing) -->
@@ -85,7 +92,6 @@ const selectDevice = (device: any) => {
             </span>
           </button>
           <button
-            v-if="store.hasSelectedDevice"
             :class="[
               'px-4 py-2 font-medium transition-all duration-200 border-b-2',
               activeTab === 'files'
@@ -157,7 +163,7 @@ const selectDevice = (device: any) => {
     <!-- Settings Modal -->
     <Settings v-model="showSettings" />
 
-    <DownloadsPanel v-model="showDownloads" />
+    <DownloadsPanel v-model="showDownloads" @options="activeTab = 'options'" />
 
     <!-- Global Confirm Modal -->
     <ConfirmModal

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, reactive } from "vue";
+import { computed, ref, watch, reactive } from "vue";
 import { useSettingsStore } from "../stores/settings";
 import { useConfirm } from "../composables/useConfirm";
 import { ListModels } from "../../wailsjs/go/main/App";
@@ -16,8 +16,12 @@ import {
   Smartphone,
 } from "lucide-vue-next";
 import CacheManagement from "./CacheManagement.vue";
+import { useLibraryStore } from "@/stores/library";
+import { instanceService } from "@/services/instance";
+import { LOCAL_SOURCE } from "@/services/source";
 
 const settingsStore = useSettingsStore();
+const libraryStore = useLibraryStore();
 const showModal = defineModel<boolean>();
 const { confirm } = useConfirm();
 
@@ -44,14 +48,43 @@ const closeTextareaModal = () => {
 
 const saveTextareaModal = () => {
   if (textareaModal.value) {
-    (localSettings.value as any)[textareaModal.value.key] =
+    localSettings.value[textareaModal.value.key] =
       textareaModal.value.value;
     closeTextareaModal();
   }
 };
 
-// Local copy of settings for editing
-const localSettings = ref({ ...settingsStore.settings });
+// Local copy of the settings being edited, and the instance they are of. An
+// instance offers only the settings it has: another one keeps its keys and
+// addresses to itself, and an older one misses the newer settings.
+const localSettings = ref<Record<string, any>>({ ...settingsStore.settings });
+const sourceBase = ref("");
+const source = computed(
+  () =>
+    libraryStore.sources.find((s) => s.base === sourceBase.value) ||
+    LOCAL_SOURCE
+);
+const isRemote = computed(() => source.value.kind === "remote");
+const isLoaded = ref(true);
+const categories = computed(() =>
+  settingsStore.filteredCategories
+    .map((category) => ({
+      ...category,
+      settings: category.settings.filter((s) => s.key in localSettings.value),
+    }))
+    .filter((category) => category.settings.length > 0)
+);
+
+const loadSource = async () => {
+  const s = source.value;
+  isLoaded.value = false;
+  localSettings.value = {};
+  const settings = await instanceService.settings(s);
+  if (source.value.base !== s.base) return;
+  localSettings.value = { ...settings };
+  isLoaded.value = true;
+};
+watch(sourceBase, loadSource);
 
 // Active category for navigation
 const activeCategory = ref<string>("subtitles");
@@ -88,17 +121,18 @@ const scrollToCategory = (categoryId: string) => {
 // Watch for modal opening to create a fresh copy and pre-fetch models
 watch(showModal, (isOpen) => {
   if (isOpen) {
-    localSettings.value = { ...settingsStore.settings };
     activeCategory.value = "subtitles";
+    if (sourceBase.value === libraryStore.browseSource.base) loadSource();
+    else sourceBase.value = libraryStore.browseSource.base;
     // Pre-fetch dynamic models for current provider
-    const provider = (localSettings.value as any).llmProvider ?? "opencode";
+    const provider = settingsStore.settings.llmProvider ?? "opencode";
     loadDynamicOptions(provider);
   }
 });
 
 // When provider changes, load models for the new provider
 watch(
-  () => (localSettings.value as any).llmProvider as string,
+  () => localSettings.value.llmProvider as string,
   (newProvider) => {
     if (newProvider) {
       loadDynamicOptions(newProvider);
@@ -122,7 +156,8 @@ const handleReset = async () => {
 };
 
 const handleSave = async () => {
-  await settingsStore.saveSettings(localSettings.value);
+  await instanceService.saveSettings(source.value, localSettings.value);
+  if (!isRemote.value) await settingsStore.loadSettings();
   showModal.value = false;
 };
 
@@ -162,6 +197,18 @@ const getIconComponent = (iconName: string) => {
         </button>
       </div>
 
+      <label
+        v-if="libraryStore.sources.length > 1"
+        class="flex items-center gap-2 px-6 py-2 text-sm"
+      >
+        <span class="text-gray-400 whitespace-nowrap">Settings of:</span>
+        <select v-model="sourceBase" class="input-field">
+          <option v-for="s in libraryStore.sources" :key="s.base" :value="s.base">
+            {{ s.name }}
+          </option>
+        </select>
+      </label>
+
       <!-- Search Bar -->
       <div class="settings-search">
         <Search class="search-icon" />
@@ -186,7 +233,7 @@ const getIconComponent = (iconName: string) => {
         <div class="settings-sidebar">
           <nav class="category-nav">
             <button
-              v-for="category in settingsStore.settingCategories"
+              v-for="category in categories"
               :key="category.id"
               @click="scrollToCategory(category.id)"
               :class="[
@@ -205,13 +252,13 @@ const getIconComponent = (iconName: string) => {
 
         <!-- Settings Content -->
         <div class="settings-content">
-          <div v-if="!settingsStore.hasSearchResults" class="settings-empty">
+          <div v-if="isLoaded && categories.length === 0" class="settings-empty">
             <Search class="w-12 h-12 text-gray-600 mb-3" />
             <p class="text-gray-400">No settings found matching your search</p>
           </div>
 
           <div
-            v-for="category in settingsStore.filteredCategories"
+            v-for="category in categories"
             :key="category.id"
             :id="`category-${category.id}`"
             class="settings-category"
@@ -309,7 +356,7 @@ const getIconComponent = (iconName: string) => {
                         :id="setting.key"
                         v-model="localSettings[setting.key]"
                         class="min-w-60"
-                        :disabled="dynamicModelLoading[(localSettings as any)[setting.dynamicOptionsProvider ?? 'llmProvider'] ?? 'opencode']"
+                        :disabled="dynamicModelLoading[localSettings[setting.dynamicOptionsProvider ?? 'llmProvider'] ?? 'opencode']"
                       >
                         <!--
                           Always include the current value so it shows even
@@ -318,13 +365,13 @@ const getIconComponent = (iconName: string) => {
                           de-duplicates if it's already in the list.
                         -->
                         <option
-                          v-if="localSettings[setting.key] && !(dynamicModelOptions[(localSettings as any)[setting.dynamicOptionsProvider ?? 'llmProvider'] ?? 'opencode'] ?? []).includes(localSettings[setting.key] as string)"
+                          v-if="localSettings[setting.key] && !(dynamicModelOptions[localSettings[setting.dynamicOptionsProvider ?? 'llmProvider'] ?? 'opencode'] ?? []).includes(localSettings[setting.key] as string)"
                           :value="localSettings[setting.key]"
                         >
                           {{ localSettings[setting.key] }}
                         </option>
                         <option
-                          v-for="model in dynamicModelOptions[(localSettings as any)[setting.dynamicOptionsProvider ?? 'llmProvider'] ?? 'opencode'] ?? []"
+                          v-for="model in dynamicModelOptions[localSettings[setting.dynamicOptionsProvider ?? 'llmProvider'] ?? 'opencode'] ?? []"
                           :key="model"
                           :value="model"
                         >
@@ -332,7 +379,7 @@ const getIconComponent = (iconName: string) => {
                         </option>
                       </select>
                       <span
-                        v-if="dynamicModelLoading[(localSettings as any)[setting.dynamicOptionsProvider ?? 'llmProvider'] ?? 'opencode']"
+                        v-if="dynamicModelLoading[localSettings[setting.dynamicOptionsProvider ?? 'llmProvider'] ?? 'opencode']"
                         class="text-xs text-gray-400 ml-2"
                       >
                         Loading…
@@ -342,7 +389,7 @@ const getIconComponent = (iconName: string) => {
                   <p class="setting-description">{{ setting.description }}</p>
                 </div>
               </div>
-              <CacheManagement v-if="category.id === 'cache'" />
+              <CacheManagement v-if="category.id === 'cache'" :source="source" />
             </div>
           </div>
         </div>
@@ -350,11 +397,11 @@ const getIconComponent = (iconName: string) => {
 
       <!-- Footer -->
       <div class="settings-footer">
-        <button @click="handleReset" class="btn-secondary">
+        <button v-if="!isRemote" @click="handleReset" class="btn-secondary">
           <RotateCcw class="w-4 h-4" />
           Reset to Defaults
         </button>
-        <button @click="handleSave" class="btn-primary">
+        <button @click="handleSave" :disabled="!isLoaded" class="btn-primary ml-auto">
           <Save class="w-4 h-4" />
           Save
         </button>

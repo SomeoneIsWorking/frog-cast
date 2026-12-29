@@ -191,6 +191,43 @@ type TranslateStatus struct {
 	Language   string   `json:"language"`
 	Files      []string `json:"files"`
 	Error      string   `json:"error"`
+	// Stream is the model's output so far.
+	Stream string `json:"stream"`
+}
+
+// InstanceSettings are the settings of an instance that a controller can read
+// and change.
+type InstanceSettings struct {
+	SubtitleBurnIn             bool   `json:"subtitleBurnIn"`
+	IgnoreClosedCaptions       bool   `json:"ignoreClosedCaptions"`
+	SubtitleFontSize           int    `json:"subtitleFontSize"`
+	SubtitleBold               bool   `json:"subtitleBold"`
+	SubtitleItalic             bool   `json:"subtitleItalic"`
+	DefaultTranslationLanguage string `json:"defaultTranslationLanguage"`
+	TranslatePromptTemplate    string `json:"translatePromptTemplate"`
+	MaxSubtitleSamples         int    `json:"maxSubtitleSamples"`
+	DefaultQuality             string `json:"defaultQuality"`
+	MaxOutputWidth             int    `json:"maxOutputWidth"`
+	NoTranscodeCache           bool   `json:"noTranscodeCache"`
+	// DeleteUnusedDays is after how many days a film neither cast nor
+	// downloaded into is deleted; 0 never deletes one.
+	DeleteUnusedDays int `json:"deleteUnusedDays"`
+}
+
+// SubtitleFile is a subtitle file on the controller, for a media item of the
+// instance (POST /subtitles/file).
+type SubtitleFile struct {
+	ID      string `json:"id"` // media path or page URL
+	Name    string `json:"name"`
+	Content []byte `json:"content"`
+}
+
+// TranslationAnswer is a model's pasted answer (POST /translate/answer).
+// Without Answer it asks for the prompt (POST /translate/prompt).
+type TranslationAnswer struct {
+	ID       string `json:"id"`
+	Language string `json:"language"`
+	Answer   string `json:"answer,omitempty"`
 }
 
 type PingResponse struct {
@@ -290,17 +327,32 @@ type CacheStats struct {
 	Metadata    int64 `json:"metadata"`
 }
 
-// PageDownload is one web page track an instance has downloaded or is
-// downloading since it started.
-type PageDownload struct {
+// Film is a web page downloaded to an instance, wholly or in part. It is
+// listed for as long as its files are on disk.
+type Film struct {
 	URL   string `json:"url"`
 	Title string `json:"title"`
-	Type  string `json:"type"` // video or audio
-	Track int    `json:"track"`
-	DownloadStatus
+	Size  int64  `json:"size"` // bytes on disk
+	// Status is INPROGRESS, COMPLETED, ERROR, or STOPPED when part of it is
+	// missing.
+	Status string `json:"status"`
+	// Done and Total count the segments of the tracks it would be cast with.
+	Done       int    `json:"done"`
+	Total      int    `json:"total"`
+	VideoTrack int    `json:"videoTrack"`
+	AudioTrack int    `json:"audioTrack"`
+	LastUsed   string `json:"lastUsed"` // RFC 3339: last cast or downloaded into
+	Casting    bool   `json:"casting"`
 }
 
-// DownloadsResponse is GET /downloads.
-type DownloadsResponse struct {
-	Items []PageDownload `json:"items"`
+// FilmsResponse is GET /films, last used first.
+type FilmsResponse struct {
+	Items []Film `json:"items"`
+}
+
+// FilmDownloadRequest continues or stops a film's download (POST
+// /films/download).
+type FilmDownloadRequest struct {
+	URL   string `json:"url"`
+	Start bool   `json:"start"`
 }

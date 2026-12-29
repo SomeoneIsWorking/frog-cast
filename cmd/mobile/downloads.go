@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -16,19 +17,19 @@ import (
 
 // downloadsView shows what the instance is downloading, polled every few
 // seconds while on screen: its qBittorrent torrents, which magnet links add
-// to, and the web page tracks downloaded into its cache.
+// to, and the films downloaded from web pages.
 type downloadsView struct {
 	s        *session
 	content  fyne.CanvasObject
 	torrents []castapi.TorrentStatus
-	pages    []castapi.PageDownload
+	films    []castapi.Film
 	list     *widget.List
 	empty    fyne.CanvasObject
 	stopPoll chan struct{}
 }
 
-// downloadRow is one torrent or page track: title, progress, detail and, for
-// a page track, a stop or resume button.
+// downloadRow is one torrent or film: title, progress, detail and, for a film
+// not wholly downloaded, a stop or continue button.
 type downloadRow struct {
 	widget.BaseWidget
 	title   *widget.Label
@@ -62,7 +63,7 @@ func (r *downloadRow) CreateRenderer() fyne.WidgetRenderer {
 func newDownloadsView(s *session) *downloadsView {
 	v := &downloadsView{s: s}
 	v.list = cardList(
-		func() int { return len(v.torrents) + len(v.pages) },
+		func() int { return len(v.torrents) + len(v.films) },
 		func() fyne.CanvasObject { return newDownloadRow() },
 		func(i widget.ListItemID, o fyne.CanvasObject) {
 			r := o.(*downloadRow)
@@ -70,11 +71,17 @@ func newDownloadsView(s *session) *downloadsView {
 				v.showTorrent(r, v.torrents[i])
 				return
 			}
-			v.showPage(r, v.pages[i-len(v.torrents)])
+			v.showFilm(r, v.films[i-len(v.torrents)])
 		},
 	)
+	v.list.OnSelected = func(i widget.ListItemID) {
+		v.list.Unselect(i)
+		if i >= len(v.torrents) {
+			v.openFilm(v.films[i-len(v.torrents)])
+		}
+	}
 	v.empty = emptyState(theme.DownloadIcon(), "No downloads",
-		"Paste a magnet link above, or download a web page's tracks from its Cast options.")
+		"Paste a magnet link above, or download a film from a web page's Cast options.")
 
 	magnet := widget.NewEntry()
 	magnet.SetPlaceHolder("Paste a magnet link")
@@ -108,41 +115,93 @@ func (v *downloadsView) showTorrent(r *downloadRow, t castapi.TorrentStatus) {
 	r.action.Hide()
 }
 
-func (v *downloadsView) showPage(r *downloadRow, d castapi.PageDownload) {
-	title := d.Title
-	if title == "" {
-		title = d.URL
-	}
-	r.title.SetText(title)
-	if d.Total > 0 {
-		r.bar.SetValue(float64(d.Done) / float64(d.Total))
+func (v *downloadsView) showFilm(r *downloadRow, f castapi.Film) {
+	r.title.SetText(filmTitle(f))
+	if f.Total > 0 {
+		r.bar.SetValue(float64(f.Done) / float64(f.Total))
 	} else {
 		r.bar.SetValue(0)
 	}
-	r.detail.SetText(fmt.Sprintf("%s track %d · %d of %d segments · %s", d.Type, d.Track, d.Done, d.Total, downloadState(d.Status)))
-	switch d.Status {
+	r.detail.SetText(filmDetail(f))
+	switch f.Status {
 	case "INPROGRESS":
 		r.action.SetIcon(theme.MediaStopIcon())
 		r.action.Show()
-	case "STOPPED", "ERROR":
+	case "COMPLETED":
+		r.action.Hide()
+	default:
 		r.action.SetIcon(theme.DownloadIcon())
 		r.action.Show()
+	}
+	r.action.OnTapped = func() { v.setDownload(f, f.Status != "INPROGRESS") }
+}
+
+func filmTitle(f castapi.Film) string {
+	if f.Title != "" {
+		return f.Title
+	}
+	return f.URL
+}
+
+// filmDetail is a film's size and how far its download is.
+func filmDetail(f castapi.Film) string {
+	state := downloadState(f.Status)
+	if f.Status != "COMPLETED" && f.Total > 0 {
+		state = fmt.Sprintf("%s at %d%%", state, f.Done*100/f.Total)
+	}
+	if f.Casting {
+		state += " · casting"
+	}
+	return "Film · " + fmtBytes(f.Size) + " · " + state
+}
+
+// openFilm offers what can be done with a film.
+func (v *downloadsView) openFilm(f castapi.Film) {
+	actions := []sheetAction{{label: "Delete", importance: widget.DangerImportance, tapped: func() { v.confirmDelete(f) }}}
+	switch f.Status {
+	case "INPROGRESS":
+		actions = append(actions, sheetAction{label: "Stop", tapped: func() { v.setDownload(f, false) }})
+	case "COMPLETED":
 	default:
-		r.action.Hide()
+		actions = append(actions, sheetAction{label: "Continue", tapped: func() { v.setDownload(f, true) }})
 	}
-	req := castapi.DownloadRequest{URL: d.URL, Type: d.Type, Track: d.Track, Start: d.Status != "INPROGRESS"}
-	r.action.OnTapped = func() {
-		go func() {
-			_, err := v.s.client.SetDownload(req)
-			fyne.Do(func() {
-				if err != nil {
-					v.s.ui.fail(err)
-					return
-				}
-				v.pollOnce()
-			})
-		}()
-	}
+	actions = append(actions, sheetAction{label: "Cast", importance: widget.HighImportance, tapped: func() { v.s.web.showFilm(f) }})
+	v.s.ui.showSheet(filmTitle(f), caption(filmDetail(f)), actions...)
+}
+
+func (v *downloadsView) confirmDelete(f castapi.Film) {
+	v.s.ui.confirm("Delete "+filmTitle(f)+"?", "This deletes "+fmtBytes(f.Size)+" from "+v.s.name+".", "Delete", widget.DangerImportance, func() {
+		v.run(func() error { return v.s.client.DeleteFilm(f.URL) })
+	})
+}
+
+// setDownload continues or stops a film's download. A page whose links ran
+// out may need opening here first.
+func (v *downloadsView) setDownload(f castapi.Film, start bool) {
+	req := castapi.FilmDownloadRequest{URL: f.URL, Start: start}
+	v.run(func() error {
+		err := v.s.client.SetFilmDownload(req)
+		if errors.Is(err, castapi.ErrNeedsExtraction) {
+			if _, err := v.s.web.extractHere(f.URL); err != nil {
+				return err
+			}
+			err = v.s.client.SetFilmDownload(req)
+		}
+		return err
+	})
+}
+
+// run does work on the instance, then shows the list as it is now.
+func (v *downloadsView) run(work func() error) {
+	go func() {
+		err := work()
+		fyne.Do(func() {
+			if err != nil {
+				v.s.ui.fail(err)
+			}
+			v.pollOnce()
+		})
+	}()
 }
 
 // downloadState names a download status for people.
@@ -151,7 +210,7 @@ func downloadState(status string) string {
 	case "INPROGRESS":
 		return "downloading"
 	case "COMPLETED":
-		return "done"
+		return "downloaded"
 	case "ERROR":
 		return "failed"
 	default:
@@ -188,14 +247,14 @@ func (v *downloadsView) setPolling(on bool) {
 }
 
 // pollOnce reads both lists; one that fails (no qBittorrent configured, an
-// older instance without page downloads) shows as empty.
+// older instance without a film list) shows as empty.
 func (v *downloadsView) pollOnce() {
 	go func() {
 		torrents, _ := v.s.client.Torrents()
-		pages, _ := v.s.client.Downloads()
+		films, _ := v.s.client.Films()
 		fyne.Do(func() {
-			v.torrents, v.pages = torrents, pages
-			if len(torrents)+len(pages) > 0 {
+			v.torrents, v.films = torrents, films
+			if len(torrents)+len(films) > 0 {
 				v.empty.Hide()
 			} else {
 				v.empty.Show()

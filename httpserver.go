@@ -14,15 +14,21 @@ package main
 //   POST /play-url      – play an arbitrary URL (+ track/subtitle/quality)
 //   POST /extracted     – store a web page a controller extracted; returns its tracks
 //   GET/POST /download  – a web page track's segment download: status, start/stop
-//   GET  /downloads     – every web page track downloaded or downloading
+//   GET/DELETE /films   – every downloaded film; delete one
+//   POST /films/download – continue or stop a film's download
 //   GET/DELETE /history – what this instance cast; remove one or all
 //   GET/POST /cache     – media cache sizes; clear transcoded, video or all
 //   POST /control       – transport: pause/resume/stop/seek/volume/mute
 //   POST /tracks        – switch the running cast's tracks/quality/subtitle source
 //   POST /translate     – start a subtitle translation for a media item
+//   POST /translate/cancel – stop the running translation
+//   POST /translate/prompt – the prompt to paste into another model
+//   POST /translate/answer – store that model's answer as subtitles
+//   POST /subtitles/export – write a file's embedded subtitles beside it
+//   POST /subtitles/file   – store a subtitle file from the controller
 //   GET  /translate-status – poll translation progress
 //   GET  /translation-info – whether a translation already exists for an item
-//   GET/POST /settings  – read/update subtitle size, quality, language
+//   GET/POST /settings  – read/change what castapi.InstanceSettings holds
 //
 // The server is opt-in: it only starts when Settings.RemoteAPIEnabled is true.
 // It binds to 0.0.0.0 so devices on the same LAN can reach it.
@@ -149,6 +155,7 @@ type HTTPServer struct {
 	mdnsCmd  *exec.Cmd        // system `dns-sd -R` advertiser (darwin)
 	mu       sync.Mutex
 	running  bool
+	private  bool // not advertised over mDNS
 
 	unsubscribe func()          // event-bus subscription teardown
 	transMu     sync.Mutex      // guards transStatus
@@ -164,12 +171,7 @@ type HTTPServer struct {
 
 // translateStatus mirrors the translation lifecycle (driven by the event bus)
 // so remote clients can poll progress via GET /translate-status.
-type translateStatus struct {
-	InProgress bool     `json:"inProgress"`
-	Language   string   `json:"language"`
-	Files      []string `json:"files"`
-	Error      string   `json:"error"`
-}
+type translateStatus = castapi.TranslateStatus
 
 // NewHTTPServer creates an HTTPServer.  Call Start() to listen.
 func NewHTTPServer(app *App) *HTTPServer {
@@ -211,12 +213,18 @@ func (h *HTTPServer) Start(port int) error {
 	mux.HandleFunc("/play-url", h.handlePlayURL)
 	mux.HandleFunc("/extracted", h.handleExtracted)
 	mux.HandleFunc("/download", h.handleDownload)
-	mux.HandleFunc("/downloads", h.handleDownloads)
+	mux.HandleFunc("/films", h.handleFilms)
+	mux.HandleFunc("/films/download", h.handleFilmDownload)
 	mux.HandleFunc("/history", h.handleHistory)
 	mux.HandleFunc("/cache", h.handleCache)
 	mux.HandleFunc("/control", h.handleControl)
 	mux.HandleFunc("/translate", h.handleTranslate)
+	mux.HandleFunc("/translate/cancel", h.handleTranslateCancel)
+	mux.HandleFunc("/translate/prompt", h.handleTranslatePrompt)
+	mux.HandleFunc("/translate/answer", h.handleTranslateAnswer)
 	mux.HandleFunc("/translate-status", h.handleTranslateStatus)
+	mux.HandleFunc("/subtitles/export", h.handleSubtitleExport)
+	mux.HandleFunc("/subtitles/file", h.handleSubtitleFile)
 	mux.HandleFunc("/translation-info", h.handleTranslationInfo)
 	mux.HandleFunc("/settings", h.handleSettings)
 	mux.HandleFunc("/torrent/add", h.handleTorrentAdd)
@@ -235,7 +243,7 @@ func (h *HTTPServer) Start(port int) error {
 	h.srv = &http.Server{
 		Handler:      h.withMiddleware(mux),
 		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 30 * time.Second,
+		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 	h.running = true
@@ -243,6 +251,11 @@ func (h *HTTPServer) Start(port int) error {
 	// Track translation lifecycle so /translate-status can report progress.
 	h.unsubscribe = events.Subscribe(func(topic string, payload any) {
 		switch topic {
+		case "translation:stream":
+			chunk, _ := payload.(string)
+			h.transMu.Lock()
+			h.transStatus.Stream += chunk
+			h.transMu.Unlock()
 		case "translation:complete":
 			files, _ := payload.([]string)
 			h.transMu.Lock()
@@ -278,8 +291,9 @@ func (h *HTTPServer) Start(port int) error {
 	}()
 
 	// Advertise over mDNS so the companion app can auto-discover this host.
-	instance := strings.TrimSuffix(hostnameOrDefault(), ".local")
-	h.startMDNS(instance, port)
+	if !h.private {
+		h.startMDNS(strings.TrimSuffix(hostnameOrDefault(), ".local"), port)
+	}
 
 	return nil
 }
@@ -371,7 +385,7 @@ func (h *HTTPServer) withMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// CORS – permissive for LAN use; native Android clients ignore this
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Cast-Token")
 
 		if r.Method == http.MethodOptions {
@@ -712,15 +726,6 @@ func (h *HTTPServer) handleTranslateStatus(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, status)
 }
 
-// remoteSettings is the subset of desktop settings the remote can read/write.
-type remoteSettings struct {
-	SubtitleFontSize           int    `json:"subtitleFontSize"`
-	SubtitleBurnIn             bool   `json:"subtitleBurnIn"`
-	IgnoreClosedCaptions       bool   `json:"ignoreClosedCaptions"`
-	DefaultQuality             string `json:"defaultQuality"`
-	DefaultTranslationLanguage string `json:"defaultTranslationLanguage"`
-}
-
 // qualityOption mirrors the desktop's quality presets for the remote picker.
 type qualityOption struct {
 	Value string `json:"value"`
@@ -735,40 +740,27 @@ var remoteQualityOptions = []qualityOption{
 	{Value: "2M", Label: "Low (2M)"},
 }
 
-// handleSettings exposes the remote-relevant settings subset.
-// GET returns the current values plus the quality preset list; POST updates them.
+// handleSettings exposes the settings a controller can change.
+// GET returns them with the quality preset list; POST changes the ones it is
+// given and leaves the others.
 func (h *HTTPServer) handleSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		s := h.app.settingsStore.Get()
 		writeJSON(w, http.StatusOK, map[string]any{
-			"settings": remoteSettings{
-				SubtitleFontSize:           s.SubtitleFontSize,
-				SubtitleBurnIn:             s.SubtitleBurnIn,
-				IgnoreClosedCaptions:       s.IgnoreClosedCaptions,
-				DefaultQuality:             s.DefaultQuality,
-				DefaultTranslationLanguage: s.DefaultTranslationLanguage,
-			},
+			"settings":       h.app.settingsStore.Get().InstanceSettings,
 			"qualityOptions": remoteQualityOptions,
 		})
 	case http.MethodPost:
-		var in remoteSettings
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		settings := h.app.settingsStore.Get()
+		if err := json.NewDecoder(r.Body).Decode(&settings.InstanceSettings); err != nil {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid JSON body"})
 			return
 		}
-		// Merge onto the full settings so we don't clobber desktop-only fields.
-		full := *h.app.settingsStore.Get()
-		full.SubtitleFontSize = in.SubtitleFontSize
-		full.SubtitleBurnIn = in.SubtitleBurnIn
-		full.IgnoreClosedCaptions = in.IgnoreClosedCaptions
-		full.DefaultQuality = in.DefaultQuality
-		full.DefaultTranslationLanguage = in.DefaultTranslationLanguage
-		if err := h.app.UpdateSettings(full); err != nil {
+		if err := h.app.UpdateSettings(*settings); err != nil {
 			writeJSON(w, http.StatusInternalServerError, errorResponse{Error: err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		writeJSON(w, http.StatusOK, castapi.OKResponse{OK: true})
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "method not allowed"})
 	}

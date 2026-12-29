@@ -7,14 +7,14 @@ import { ref } from "vue";
 
 export interface Source {
   kind: "local" | "remote";
-  name: string; // "This Mac" or the remote instance name
+  name: string; // "This computer" or the remote instance name
   base: string; // "" for local, e.g. "http://fedora.local:9999" for remote
   token: string; // remote auth token ("" = none / local)
 }
 
 export const LOCAL_SOURCE: Source = {
   kind: "local",
-  name: "This Mac",
+  name: "This computer",
   base: "",
   token: "",
 };

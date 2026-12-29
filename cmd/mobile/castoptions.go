@@ -23,7 +23,7 @@ type pageOptions struct {
 	closed  bool
 }
 
-func newPageOptions(v *webView, pageURL string, info *castapi.TrackDisplayInfo) *pageOptions {
+func newPageOptions(v *webView, pageURL string, info *castapi.TrackDisplayInfo, film *castapi.Film) *pageOptions {
 	o := &pageOptions{v: v, pageURL: pageURL, info: info}
 	s := v.s
 	o.target = s.targets.newSelect()
@@ -37,6 +37,9 @@ func newPageOptions(v *webView, pageURL string, info *castapi.TrackDisplayInfo) 
 	video.OnChanged = func(string) { o.video.setTrack(pageURL, info.VideoTracks[video.SelectedIndex()].Index) }
 	if len(info.VideoTracks) > 0 {
 		pick := variantFor(info.VideoTracks, defaultMaxHeight)
+		if film != nil {
+			pick = film.VideoTrack
+		}
 		for i, t := range info.VideoTracks {
 			if t.Index == pick {
 				video.SetSelectedIndex(i)
@@ -53,6 +56,11 @@ func newPageOptions(v *webView, pageURL string, info *castapi.TrackDisplayInfo) 
 	audio.OnChanged = func(string) { o.audio.setTrack(pageURL, info.AudioTracks[audio.SelectedIndex()].Index) }
 	if len(info.AudioTracks) > 0 {
 		audio.SetSelectedIndex(0)
+		for i, a := range info.AudioTracks {
+			if film != nil && a.Index == film.AudioTrack {
+				audio.SetSelectedIndex(i)
+			}
+		}
 	}
 
 	subs := subtitleChoices(info, "")

@@ -1,7 +1,6 @@
 package remote
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"frog-cast/pkg/extractor"
@@ -12,8 +11,6 @@ import (
 	u "net/url"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"sync"
 )
 
@@ -79,38 +76,6 @@ func NewManager(cache bool) *RemoteManager {
 		items: make(map[string]*MediaManager),
 		Cache: cache,
 	}
-}
-
-// TrackDownload is a page track that has downloaded segments or is
-// downloading them.
-type TrackDownload struct {
-	URL      string
-	Title    string
-	Type     string
-	Track    int
-	Status   string
-	Segments []bool
-}
-
-// Downloads lists the page tracks downloaded or downloading since this
-// instance started, by page then track.
-func (m *RemoteManager) Downloads() []TrackDownload {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var out []TrackDownload
-	for _, media := range m.items {
-		for _, t := range media.Items {
-			status := t.GetDownloadStatus()
-			if status.Status == "IDLE" || status.Status == "" {
-				continue
-			}
-			out = append(out, TrackDownload{URL: media.URL, Title: media.Title, Type: t.TrackType, Track: t.TrackIndex, Status: status.Status, Segments: status.Segments})
-		}
-	}
-	slices.SortFunc(out, func(a, b TrackDownload) int {
-		return cmp.Or(strings.Compare(a.URL, b.URL), strings.Compare(a.Type, b.Type), a.Track-b.Track)
-	})
-	return out
 }
 
 func (m *RemoteManager) StopAllAndClear() error {
@@ -223,47 +188,58 @@ func (m *RemoteManager) Seed(data ExtractionData, manifest string, subtitles []P
 	if _, err := hls.ParseManifest(manifest); err != nil {
 		return fmt.Errorf("invalid manifest: %w", err)
 	}
-	// Track playlists cached from an older extraction hold its expired links.
-	if old, err := filehelper.ReadJson[ExtractionData](extractionFile(data.URL)); err == nil && old.ManifestURL != data.ManifestURL {
-		if err := m.forget(data.URL); err != nil {
+	return m.store(&data, manifest, subtitles)
+}
+
+// Refresh extracts a page again, for links that no longer load.
+func (m *RemoteManager) Refresh(pageURL string) error {
+	parsed, err := u.Parse(pageURL)
+	if err != nil {
+		return err
+	}
+	_, _, err = m.doExtraction(parsed)
+	return err
+}
+
+// CheckLinks reports why a page's stream no longer loads for the tracks a
+// cast would play, or nil. A negative index leaves that kind out. A track
+// that is fully downloaded needs no links. A page not extracted has none to
+// check.
+func (m *RemoteManager) CheckLinks(ctx context.Context, pageURL string, videoTrack, audioTrack int) error {
+	if !m.HasExtraction(pageURL) {
+		return nil
+	}
+	media, err := m.GetMedia(pageURL)
+	if err != nil {
+		return err
+	}
+	return media.Probe(ctx, videoTrack, audioTrack)
+}
+
+// store keeps a page's extraction. New links replace the page's old ones, and
+// its downloaded segments stay for as long as they fit the new stream.
+func (m *RemoteManager) store(data *ExtractionData, manifest string, subtitles []PageSubtitleContent) error {
+	old, oldManifest, err := m.CachedExtraction(data.URL)
+	if err == nil && (old.ManifestURL != data.ManifestURL || oldManifest != manifest) {
+		m.close(data.URL)
+		if err := retirePlaylists(data.URL, sameTracks(oldManifest, manifest)); err != nil {
 			return err
 		}
 	}
-	return storeExtraction(&data, manifest, subtitles)
+	return storeExtraction(data, manifest, subtitles)
 }
 
-// DropIfStale checks a page's cached stream before casting it, for the
-// tracks the cast would play. When it no longer loads, the page's cache is
-// dropped, so the next cast extracts it again, and the reason is returned.
-func (m *RemoteManager) DropIfStale(ctx context.Context, pageURL string, videoTrack, audioTrack int) (dropped bool, reason error) {
-	if !m.HasExtraction(pageURL) {
-		return false, nil
-	}
-	media, err := m.GetMedia(pageURL)
-	if err == nil {
-		err = media.Probe(ctx, videoTrack, audioTrack)
-	}
-	if err == nil {
-		return false, nil
-	}
-	if ferr := m.forget(pageURL); ferr != nil {
-		return false, ferr
-	}
-	return true, err
-}
-
-// forget stops the page's downloads and removes everything cached for it.
-func (m *RemoteManager) forget(pageURL string) error {
+// close stops the page's downloads and drops it from memory.
+func (m *RemoteManager) close(pageURL string) {
 	m.mu.Lock()
-	item, exists := m.items[pageURL]
+	item := m.items[pageURL]
 	delete(m.items, pageURL)
 	m.mu.Unlock()
-	if exists {
-		for _, track := range item.Items {
+	if item != nil {
+		for _, track := range item.tracks() {
 			track.StopDownload()
 		}
 	}
-	return os.RemoveAll(folders.Video(pageURL))
 }
 
 // storeExtraction writes the per-page cache that GetMedia reads, with the
@@ -309,7 +285,7 @@ func extractionFile(url string) string {
 	return filepath.Join(folders.Video(url), "extraction.json")
 }
 
-func (*RemoteManager) doExtraction(url *u.URL) (*ExtractionData, *hls.ManifestPlaylist, error) {
+func (m *RemoteManager) doExtraction(url *u.URL) (*ExtractionData, *hls.ManifestPlaylist, error) {
 	extraction, err := extractor.Extract(url.String(), nil)
 	if err != nil {
 		return nil, nil, err
@@ -330,7 +306,7 @@ func (*RemoteManager) doExtraction(url *u.URL) (*ExtractionData, *hls.ManifestPl
 	for _, sub := range extraction.Subtitles {
 		subtitles = append(subtitles, PageSubtitleContent{Label: sub.Label, Content: sub.Content})
 	}
-	if err := storeExtraction(extractionData, extraction.Manifest, subtitles); err != nil {
+	if err := m.store(extractionData, extraction.Manifest, subtitles); err != nil {
 		return nil, nil, err
 	}
 	return extractionData, manifest, nil

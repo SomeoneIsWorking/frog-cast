@@ -22,6 +22,10 @@ type segmentFetch struct {
 // ask for it at the same time. The download outlives a caller that gives up.
 func (this *TrackManager) fetchToCache(ctx context.Context, i int) error {
 	this.fetchMu.Lock()
+	if this.discarded {
+		this.fetchMu.Unlock()
+		return errDiscarded
+	}
 	if f, ok := this.fetching[i]; ok {
 		this.fetchMu.Unlock()
 		select {
@@ -36,15 +40,22 @@ func (this *TrackManager) fetchToCache(ctx context.Context, i int) error {
 		this.fetching = map[int]*segmentFetch{}
 	}
 	this.fetching[i] = f
+	cleared := this.cleared
 	this.fetchMu.Unlock()
 
 	data, err := this.downloadSegment(context.WithoutCancel(ctx), i)
-	if err == nil {
-		err = filehelper.WriteFile(getSegmentPath(this.Folder, i), data)
-	}
 
 	this.fetchMu.Lock()
 	delete(this.fetching, i)
+	switch {
+	case err != nil:
+	case this.discarded:
+		err = errDiscarded
+	case this.cleared != cleared:
+		err = errCleared
+	default:
+		err = filehelper.WriteFile(getSegmentPath(this.Folder, i), data)
+	}
 	if err == nil {
 		this.DownloadedSegments[i] = true
 	}

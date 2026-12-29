@@ -94,7 +94,7 @@ export const settingCategories: SettingCategory[] = [
       {
         key: "tmdbApiKey",
         label: "TMDB API Key",
-        description: "Your TMDB v3 API key for show/episode identification. Get one free at themoviedb.org.",
+        description: "TMDB v3 API key for show and episode identification. Free at themoviedb.org.",
         type: "password",
       },
       {
@@ -147,6 +147,18 @@ export const settingCategories: SettingCategory[] = [
         label: "Disable Transcoding Cache",
         description: "Disable caching of transcoded video segments",
         type: "boolean",
+      },
+      {
+        key: "deleteUnusedDays",
+        label: "Delete Unused Films",
+        description: "Delete downloaded films neither cast nor downloaded into for this long. A film being cast or downloaded is kept.",
+        type: "select",
+        options: [
+          { value: 0, label: "Off" },
+          { value: 7, label: "After 7 days" },
+          { value: 14, label: "After 14 days" },
+          { value: 30, label: "After 30 days" },
+        ],
       },
     ],
   },

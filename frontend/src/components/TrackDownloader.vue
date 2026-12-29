@@ -8,7 +8,8 @@
           :disabled="loading"
           v-if="
             downloadState?.status === 'IDLE' ||
-            downloadState?.status === 'STOPPED'
+            downloadState?.status === 'STOPPED' ||
+            downloadState?.status === 'ERROR'
           "
           class="btn-secondary px-3"
         >
@@ -40,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, watch } from "vue";
 import { useCastStore } from "../stores/cast";
 import { useDownloadsStore } from "../stores/downloads";
 import { Check, Download, Square } from "lucide-vue-next";
@@ -93,26 +94,10 @@ const loadTrackProgress = async () => {
   await downloadsStore.loadTrackProgress(props.path, props.type, props.track);
 };
 
-onMounted(() => {
-  loadTrackProgress();
-});
-
+// The panel opening again counts too: the download may have gone on since.
 watch(
-  () => props.path,
-  () => {
-    loadTrackProgress();
-  }
-);
-watch(
-  () => props.type,
-  () => {
-    loadTrackProgress();
-  }
-);
-watch(
-  () => props.track,
-  () => {
-    loadTrackProgress();
-  }
+  () => [props.path, props.type, props.track, castStore.trackInfo],
+  loadTrackProgress,
+  { immediate: true }
 );
 </script>

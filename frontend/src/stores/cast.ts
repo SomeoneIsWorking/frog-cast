@@ -8,6 +8,7 @@ import { useSettingsStore } from "./settings";
 import { parseSubtitlePath, buildSubtitlePath } from "@/utils/subtitle";
 import { isWebUrl } from "@/utils/file";
 import { useHistoryStore } from "./history";
+import { useLibraryStore } from "./library";
 import {
   activeSource,
   isRemoteActive,
@@ -15,6 +16,12 @@ import {
   sourceKey,
   type Source,
 } from "@/services/source";
+
+// The tracks of a film that are on disk, cast instead of the page's first.
+interface DownloadedTracks {
+  videoTrack: number;
+  audioTrack: number;
+}
 
 interface FrontendCastOptions {
   VideoTrack: number;
@@ -37,6 +44,7 @@ export const useCastStore = defineStore("cast", () => {
   const ffmpegInfo = ref<ffmpeg.FFmpegInfo | null>(null);
   const trackInfo = ref<castapi.TrackDisplayInfo | null>(null);
   const historyStore = useHistoryStore();
+  const libraryStore = useLibraryStore();
 
   // Cast targets exposed by the active remote source (when playing a remote
   // item), and the chosen target host on that remote.
@@ -46,7 +54,12 @@ export const useCastStore = defineStore("cast", () => {
   // Local playback events only apply when playing locally; remote playback is
   // reflected by polling the remote /state (see startStatePoll).
   EventsOn("playback:state", (state: castapi.PlaybackState) => {
-    if (isRemoteActive()) return;
+    if (isRemoteActive()) {
+      // A cast started here (by a phone, say) takes over from an idle remote.
+      if (isCasting.value || state.status === "STOPPED") return;
+      stopStatePoll();
+      activeSource.value = LOCAL_SOURCE;
+    }
     playbackState.value = state;
   });
 
@@ -72,11 +85,21 @@ export const useCastStore = defineStore("cast", () => {
     playbackState.value = unchanged
       ? { ...next, currentTime: playbackState.value.currentTime }
       : next;
-    // The remote cast ended: hand the controls back to this machine.
-    if (next.status === "STOPPED") {
-      stopStatePoll();
-      activeSource.value = LOCAL_SOURCE;
+    // The cast ended: go back to the chosen instance, and keep watching it for
+    // the next one.
+    if (
+      next.status === "STOPPED" &&
+      activeSource.value.base !== libraryStore.browseSource.base
+    ) {
+      follow(libraryStore.browseSource);
     }
+  };
+
+  // follow makes an instance's playback the one shown and controlled.
+  const follow = (source: Source) => {
+    stopStatePoll();
+    activeSource.value = source;
+    if (source.kind === "remote") startStatePoll();
   };
   const startStatePoll = () => {
     stopStatePoll();
@@ -93,41 +116,40 @@ export const useCastStore = defineStore("cast", () => {
     }, 2000);
   };
 
-  // attachToRemotePlayback looks for another frog-cast instance on the LAN
-  // that is already casting and, if this machine is idle, takes over its
-  // controls (pause/seek/volume/stop route to it). Read-only until the user
-  // presses a control, so it never disturbs what is playing.
-  const attachToRemotePlayback = async () => {
-    if (playbackState.value.status !== "STOPPED") return;
-    const { DiscoverCastInstances, RemoteState } = await import(
-      "../../wailsjs/go/main/App"
-    );
-    let instances: castapi.CastInstance[] = [];
-    try {
-      instances = await DiscoverCastInstances();
-    } catch {
-      return;
+  // The chosen instance's playback is shown, unless something is already
+  // playing elsewhere and the chosen one is idle.
+  watch(
+    () => libraryStore.browseSource,
+    async (source) => {
+      if (source.base === activeSource.value.base) return;
+      if (!isCasting.value) follow(source);
+      if (source.kind !== "remote") return;
+      const { RemoteState } = await import("../../wailsjs/go/main/App");
+      const state = await RemoteState(source.base, source.token);
+      if (libraryStore.browseSource.base !== source.base) return;
+      if (state.status === "STOPPED") return;
+      follow(source);
+      playbackState.value = state;
+      lastRemotePosition = state.currentTime;
     }
-    for (const inst of instances) {
-      const source: Source = {
-        kind: "remote",
-        name: inst.name,
-        base: inst.url,
-        token: "",
-      };
+  );
+
+  // chooseCastingInstance opens the app on an instance that is already
+  // casting, if this computer is idle and nobody picked an instance yet.
+  const chooseCastingInstance = async () => {
+    const { RemoteState } = await import("../../wailsjs/go/main/App");
+    for (const source of libraryStore.sources) {
+      if (source.kind !== "remote") continue;
       try {
         const state = await RemoteState(source.base, source.token);
         if (state.status === "STOPPED") continue;
-        // Something may have started locally while we were discovering.
-        if (playbackState.value.status !== "STOPPED") return;
-        activeSource.value = source;
-        playbackState.value = state;
-        startStatePoll();
-        lastRemotePosition = state.currentTime;
-        return;
       } catch {
-        /* unreachable or needs a token: skip */
+        continue; // unreachable or needs a token
       }
+      if (!isCasting.value && libraryStore.browseSource.kind === "local") {
+        await libraryStore.selectSource(source);
+      }
+      return;
     }
   };
 
@@ -209,7 +231,10 @@ export const useCastStore = defineStore("cast", () => {
     // Reset media if needed, or keep it
   };
 
-  const setTrackInfo = (info: castapi.TrackDisplayInfo) => {
+  const setTrackInfo = (
+    info: castapi.TrackDisplayInfo,
+    downloaded?: DownloadedTracks
+  ) => {
     trackInfo.value = info;
     const historyItem = historyStore.items.find(
       (item) => item.path === info.Path
@@ -236,6 +261,10 @@ export const useCastStore = defineStore("cast", () => {
         SubtitlePath: info?.NearSubtitle || "",
       };
     }
+    if (downloaded) {
+      castOptions.value.VideoTrack = downloaded.videoTrack;
+      castOptions.value.AudioTrack = downloaded.audioTrack;
+    }
   };
 
   EventsOn("discovery:complete", () => {
@@ -261,73 +290,59 @@ export const useCastStore = defineStore("cast", () => {
   // to it (activeSource) only when that item is cast.
   const optionsSource = ref<Source>(LOCAL_SOURCE);
 
-  // prepareEpisode loads track info for a library item of a given source and,
-  // for a remote source, its cast targets. The UI then shows Cast Options.
-  const prepareEpisode = async (path: string, source: Source) => {
-    if (source.kind === "remote") {
-      const { RemoteTrackInfo } = await import("../../wailsjs/go/main/App");
-      const [info] = await Promise.all([
-        RemoteTrackInfo(source.base, source.token, path),
+  // prepare readies media to cast from an instance: a file of that instance
+  // or a web page. A page the instance can't extract is extracted on this
+  // computer, in a browser someone can click play in, and sent to it.
+  const prepare = async (
+    path: string,
+    source: Source,
+    downloaded?: DownloadedTracks
+  ) => {
+    const app = await import("../../wailsjs/go/main/App");
+    let info: castapi.TrackDisplayInfo;
+    if (source.kind === "local") {
+      info = await app.GetTrackDisplayInfo(path);
+    } else {
+      const open = isWebUrl(path) ? app.RemoteOpenPage : app.RemoteTrackInfo;
+      [info] = await Promise.all([
+        open(source.base, source.token, path),
         loadRemoteTargets(source),
       ]);
-      optionsSource.value = source;
-      setTrackInfo(info);
-    } else {
-      const { GetTrackDisplayInfo } = await import("../../wailsjs/go/main/App");
-      const info = await GetTrackDisplayInfo(path);
-      optionsSource.value = source;
-      setTrackInfo(info);
     }
-  };
-
-  // prepareFromThisMachine readies a file or web page picked on this machine.
-  // A file is always cast from here. A web page is extracted here (a site
-  // without a script opens its browser on this screen); when a remote is
-  // playing, the extraction goes to it and the options are its tracks, so
-  // downloads and the cast happen there.
-  const prepareFromThisMachine = async (path: string) => {
-    const source =
-      isWebUrl(path) && isRemoteActive() ? activeSource.value : LOCAL_SOURCE;
-    if (source.kind === "remote") return await preparePage(path, source);
-    const { GetTrackDisplayInfo } = await import("../../wailsjs/go/main/App");
-    const info = await GetTrackDisplayInfo(path);
     optionsSource.value = source;
-    setTrackInfo(info);
+    setTrackInfo(info, downloaded);
   };
 
-  // preparePage readies a web page to cast from a remote: its tracks as the
-  // remote has them, extracted here and sent when it can't extract the page.
-  const preparePage = async (path: string, source: Source) => {
-    const { RemoteOpenPage } = await import("../../wailsjs/go/main/App");
-    const [info] = await Promise.all([
-      RemoteOpenPage(source.base, source.token, path),
-      loadRemoteTargets(source),
-    ]);
-    optionsSource.value = source;
-    setTrackInfo(info);
-  };
-
-  // prepareHistoryItem readies an entry of a source's history to cast again
-  // from that source.
-  const prepareHistoryItem = async (path: string, source: Source) => {
-    if (source.kind === "local") return await prepareFromThisMachine(path);
-    if (isWebUrl(path)) return await preparePage(path, source);
-    return await prepareEpisode(path, source);
-  };
-
-  // loadRemoteTargets lists a remote's cast targets for the Cast Options
-  // panel, defaulting to its first real device (Chromecast), else the remote
-  // itself.
-  const loadRemoteTargets = async (s: Source) => {
-    const { RemoteDevices } = await import("../../wailsjs/go/main/App");
-    const devs = await RemoteDevices(s.base, s.token);
-    remoteDevices.value = devs;
-    const def = devs.find((d) => d.host !== "local") || devs[0];
-    remoteTargetHost.value = def ? def.host : "local";
+  // loadRemoteTargets lists an instance's cast targets once; refresh asks it
+  // again. The chosen one is kept while it is there; first comes a TV, then
+  // the instance itself.
+  let targetsOf = "";
+  const isLoadingTargets = ref(false);
+  const loadRemoteTargets = async (s: Source, refresh = false) => {
+    if (targetsOf === s.base && !refresh) return;
+    isLoadingTargets.value = true;
+    try {
+      const { RemoteDevices } = await import("../../wailsjs/go/main/App");
+      const devs = await RemoteDevices(s.base, s.token);
+      const kept =
+        targetsOf === s.base &&
+        devs.some((d) => d.host === remoteTargetHost.value);
+      targetsOf = s.base;
+      remoteDevices.value = devs;
+      if (!kept) {
+        const def = devs.find((d) => d.host !== "local") || devs[0];
+        remoteTargetHost.value = def ? def.host : "local";
+      }
+    } finally {
+      isLoadingTargets.value = false;
+    }
   };
 
   const startCasting = async (media: string) => {
     if (!castOptions.value) return;
+    if (optionsSource.value.kind === "local" && !selectedDevice.value) {
+      throw new Error("Select a device in the Devices tab first.");
+    }
     selectedMedia.value = media;
 
     const subtitlePath = buildSubtitlePath(
@@ -365,7 +380,6 @@ export const useCastStore = defineStore("cast", () => {
       // Only this machine's history updates by event.
       if (historyStore.source.base === s.base) historyStore.loadHistory();
     } else {
-      if (!selectedDevice.value) return;
       stopStatePoll();
       activeSource.value = LOCAL_SOURCE;
       const backendOptions: options.CastOptions = {
@@ -375,7 +389,7 @@ export const useCastStore = defineStore("cast", () => {
         SubtitlePath: subtitlePath,
       };
       playbackState.value = await mediaService.castToDevice(
-        selectedDevice.value.host,
+        selectedDevice.value!.host,
         media,
         backendOptions
       );
@@ -478,11 +492,11 @@ export const useCastStore = defineStore("cast", () => {
     selectDevice,
     setTrackInfo,
     discoverDevices,
-    attachToRemotePlayback,
-    prepareEpisode,
-    prepareFromThisMachine,
+    chooseCastingInstance,
+    prepare,
+    loadRemoteTargets,
+    isLoadingTargets,
     optionsSource,
-    prepareHistoryItem,
     startCasting,
     checkFFmpeg,
     updateLiveSubtitleSettings,

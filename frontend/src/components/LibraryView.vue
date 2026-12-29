@@ -14,8 +14,6 @@ import {
   FolderCheck,
   Eye,
   X,
-  Radio,
-  Monitor,
   Magnet,
 } from "lucide-vue-next";
 import { useLibraryStore } from "@/stores/library";
@@ -63,8 +61,6 @@ const showOrganizeModal = ref(false);
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
 onMounted(async () => {
-  // Discover remote sources in the background, and load the active source's tree.
-  libraryStore.discoverSources();
   if (!libraryStore.scanResult) {
     await libraryStore.rescan();
   }
@@ -124,7 +120,7 @@ async function playEpisode(ep: castapi.LibraryEpisode) {
   }
   loadingEpisode.value = ep.path;
   try {
-    await castStore.prepareEpisode(ep.path, libraryStore.browseSource);
+    await castStore.prepare(ep.path, libraryStore.browseSource);
     emit("options");
   } catch (err: any) {
     toast.error(`Failed to load track info: ${err?.message || err}`);
@@ -244,34 +240,6 @@ function cancelOrganize() {
 
 <template>
   <div class="library-view h-full flex flex-col">
-
-    <!-- Source bar: This Mac + discovered remotes -->
-    <div class="flex items-center gap-2 mb-3 flex-wrap">
-      <span class="text-xs text-gray-500 uppercase tracking-wider mr-1">Source</span>
-      <button
-        v-for="src in libraryStore.sources"
-        :key="src.kind === 'local' ? 'local' : src.base"
-        @click="libraryStore.selectSource(src)"
-        class="text-xs px-3 py-1.5 rounded-full border transition-colors"
-        :class="
-          (libraryStore.browseSource.base === src.base && libraryStore.browseSource.kind === src.kind)
-            ? 'bg-blue-600/40 border-blue-500 text-white'
-            : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'
-        "
-        :title="src.kind === 'remote' ? src.base : 'Local library'"
-      >
-        <component :is="src.kind === 'remote' ? Radio : Monitor" class="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
-        {{ src.name }}
-      </button>
-      <button
-        @click="libraryStore.discoverSources()"
-        class="text-xs p-1.5 rounded-full bg-gray-800 border border-gray-700 hover:bg-gray-700"
-        :disabled="libraryStore.isDiscoveringSources"
-        title="Rediscover remote instances"
-      >
-        <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': libraryStore.isDiscoveringSources }" />
-      </button>
-    </div>
 
     <!-- Toolbar -->
     <div class="flex items-center gap-3 mb-4 flex-wrap">

@@ -77,6 +77,7 @@ Gap: full-library migration, conflict, and partial-failure behavior remains unve
 The configurable API uses token authentication, mDNS advertisement, and routes for the documented remote
 operations consumed by Frog Cast Remote.
 
+The desktop app shows and casts through a chosen instance: history, web pages, films, settings (issue 0013).
 Gap: the authentication and endpoint set lacks a canonical positive/negative protocol gate.
 
 ### S007 — Chromecast discovery
@@ -104,13 +105,15 @@ coverage remains incomplete.
 
 Transcoding and reusable output caching are implemented. The cache is on disk in the user's cache folder, not in
 the temp folder, which is memory on Fedora (asked for by the user, 2026-12-29); films stay until the
-user deletes them, never by age (the user, 2026-12-29). Gap: the codec matrix, invalidation, and
+user deletes them, or until the opt-in Delete Unused Films setting does (plan 0014). Clearing transcoded
+segments leaves downloads alone. Gap: the codec matrix, invalidation, and
 partial-failure behavior lack a canonical gate.
 
 ### S012 — Durable downloads
 
-Downloads and extraction expose progress, cancellation, and resume. Gap: these owners are under active
-refactoring and need combined verification before valid-state preservation is established.
+Downloads and extraction expose progress, cancellation, and resume. Every downloaded film is listed from
+its folder and can be cast, continued or deleted by itself (plan 0016); expired links no longer cost a
+downloaded film. Gap: resuming a real site's film with renewed links is not yet seen.
 
 ### S013 — Subtitle sources
 

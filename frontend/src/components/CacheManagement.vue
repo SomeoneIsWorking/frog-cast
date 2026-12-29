@@ -1,14 +1,6 @@
 <template>
   <div class="setting-item">
     <div class="setting-panel items-start! flex">
-      <label v-if="libraryStore.sources.length > 1" class="flex items-center gap-2 mb-3">
-        <span class="text-gray-400">Instance:</span>
-        <select v-model="sourceBase" class="input-field">
-          <option v-for="s in libraryStore.sources" :key="s.base" :value="s.base">
-            {{ s.name }}
-          </option>
-        </select>
-      </label>
       <div v-if="cacheStats" class="grid grid-cols-2 gap-x-6 gap-y-2 mb-3">
         <span class="text-gray-400">Total Cache:</span>
         <span class="text-white font-medium">{{
@@ -65,52 +57,35 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { onMounted, ref, watch } from "vue";
 import { useConfirm } from "../composables/useConfirm";
 import { Trash2 } from "lucide-vue-next";
 import { castapi } from "../../wailsjs/go/models";
 import { instanceService, type CachePart } from "@/services/instance";
-import { useLibraryStore } from "@/stores/library";
-import { LOCAL_SOURCE } from "@/services/source";
+import type { Source } from "@/services/source";
+import { formatBytes } from "@/utils/format";
 
 const { confirm } = useConfirm();
-const libraryStore = useLibraryStore();
-
-// The instance whose cache is shown, by base URL ("" is this machine);
-// starts on the one being browsed.
-const sourceBase = ref(libraryStore.browseSource.base);
-const source = computed(
-  () =>
-    libraryStore.sources.find((s) => s.base === sourceBase.value) ||
-    LOCAL_SOURCE
-);
+const props = defineProps<{ source: Source }>();
 
 const cacheStats = ref<castapi.CacheStats | null>(null);
 
 const loadCacheStats = async () => {
   cacheStats.value = null;
-  cacheStats.value = await instanceService.cacheStats(source.value);
+  cacheStats.value = await instanceService.cacheStats(props.source);
 };
 
-watch(source, loadCacheStats);
-
-const formatBytes = (bytes: number): string => {
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return Math.round((bytes / Math.pow(k, i)) * 100) / 100 + " " + sizes[i];
-};
+watch(() => props.source, loadCacheStats);
 
 const clear = (part: CachePart, title: string, message: string, confirmText: string) =>
   confirm({
     title,
-    message: `${message} (${source.value.name})`,
+    message: `${message} (${props.source.name})`,
     confirmText,
     cancelText: "Cancel",
     variant: "danger",
     onConfirm: async () => {
-      cacheStats.value = await instanceService.clearCache(source.value, part);
+      cacheStats.value = await instanceService.clearCache(props.source, part);
     },
   });
 
@@ -118,7 +93,7 @@ const handleDeleteAllCache = () =>
   clear(
     "all",
     "Delete All Cache",
-    "This will delete all cached files including metadata, video segments, and extraction data. Are you sure?",
+    "This will delete all cached files downloaded films included, except the one being cast. Are you sure?",
     "Delete All"
   );
 
@@ -134,7 +109,7 @@ const handleDeleteAllVideoCache = () =>
   clear(
     "video",
     "Delete All Video Cache",
-    "This will delete all video files (.ts segments) but keep metadata and extraction data. Are you sure?",
+    "This will delete the video of every downloaded film but keep metadata and extraction data. Are you sure?",
     "Delete Videos"
   );
 

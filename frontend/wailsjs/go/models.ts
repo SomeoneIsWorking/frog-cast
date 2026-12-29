@@ -39,11 +39,41 @@ export namespace castapi {
 	    done: number;
 	    total: number;
 	}
+	export interface Film {
+	    url: string;
+	    title: string;
+	    size: number;
+	    status: string;
+	    done: number;
+	    total: number;
+	    videoTrack: number;
+	    audioTrack: number;
+	    lastUsed: string;
+	    casting: boolean;
+	}
+	export interface FilmDownloadRequest {
+	    url: string;
+	    start: boolean;
+	}
 	export interface HistoryItem {
 	    path: string;
 	    name: string;
 	    timestamp: string;
 	    castOptions?: options.CastOptions;
+	}
+	export interface InstanceSettings {
+	    subtitleBurnIn: boolean;
+	    ignoreClosedCaptions: boolean;
+	    subtitleFontSize: number;
+	    subtitleBold: boolean;
+	    subtitleItalic: boolean;
+	    defaultTranslationLanguage: string;
+	    translatePromptTemplate: string;
+	    maxSubtitleSamples: number;
+	    defaultQuality: string;
+	    maxOutputWidth: number;
+	    noTranscodeCache: boolean;
+	    deleteUnusedDays: number;
 	}
 	export interface LibraryEpisode {
 	    path: string;
@@ -87,15 +117,6 @@ export namespace castapi {
 	    srcSubDir: string;
 	    dstSubDir: string;
 	    description: string;
-	}
-	export interface PageDownload {
-	    url: string;
-	    title: string;
-	    type: string;
-	    track: number;
-	    status: string;
-	    done: number;
-	    total: number;
 	}
 	export interface SubtitleStyle {
 	    fontSize: number;
@@ -171,6 +192,18 @@ export namespace castapi {
 	    Path: string;
 	    NearSubtitle: string;
 	}
+	export interface TranslateStatus {
+	    inProgress: boolean;
+	    language: string;
+	    files: string[];
+	    error: string;
+	    stream: string;
+	}
+	export interface TranslationAnswer {
+	    id: string;
+	    language: string;
+	    answer?: string;
+	}
 
 }
 
@@ -211,19 +244,20 @@ export namespace main {
 	export interface Settings {
 	    subtitleBurnIn: boolean;
 	    ignoreClosedCaptions: boolean;
+	    subtitleFontSize: number;
+	    subtitleBold: boolean;
+	    subtitleItalic: boolean;
 	    defaultTranslationLanguage: string;
+	    translatePromptTemplate: string;
+	    maxSubtitleSamples: number;
+	    defaultQuality: string;
+	    maxOutputWidth: number;
+	    noTranscodeCache: boolean;
+	    deleteUnusedDays: number;
 	    llmProvider: string;
 	    llmApiKey: string;
 	    llmModel: string;
 	    llmBaseURL: string;
-	    defaultQuality: string;
-	    subtitleFontSize: number;
-	    subtitleBold: boolean;
-	    subtitleItalic: boolean;
-	    maxOutputWidth: number;
-	    translatePromptTemplate: string;
-	    maxSubtitleSamples: number;
-	    noTranscodeCache: boolean;
 	    libraryRoot: string;
 	    tmdbApiKey: string;
 	    remoteApiEnabled: boolean;
@@ -233,12 +267,6 @@ export namespace main {
 	    qbtUser: string;
 	    qbtPass: string;
 	    qbtSavePath: string;
-	}
-	export interface translateStatus {
-	    inProgress: boolean;
-	    language: string;
-	    files: string[];
-	    error: string;
 	}
 
 }

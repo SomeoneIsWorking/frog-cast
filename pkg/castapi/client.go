@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -27,11 +28,21 @@ type Client struct {
 	HTTP  *http.Client
 }
 
+// A machine that is off fails the dial at once; one that answers gets the time
+// to look at a web page's site.
+var transport = &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext}
+
+var (
+	httpClient = &http.Client{Transport: transport, Timeout: 50 * time.Second}
+	// slowClient waits for work on a whole video file.
+	slowClient = &http.Client{Transport: transport, Timeout: 30 * time.Minute}
+)
+
 func New(base, token string) *Client {
 	return &Client{
 		Base:  base,
 		Token: token,
-		HTTP:  &http.Client{Timeout: 12 * time.Second},
+		HTTP:  httpClient,
 	}
 }
 
@@ -64,11 +75,7 @@ func (c *Client) do(method, path string, body, out any) error {
 		req.Header.Set("X-Cast-Token", c.Token)
 	}
 
-	httpClient := c.HTTP
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 12 * time.Second}
-	}
-	resp, err := httpClient.Do(req)
+	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err
 	}
@@ -295,14 +302,83 @@ func (c *Client) Download(pageURL, kind string, track int) (*DownloadStatus, err
 	return &status, nil
 }
 
-// Downloads lists the web page tracks the instance has downloaded or is
-// downloading.
-func (c *Client) Downloads() ([]PageDownload, error) {
-	var resp DownloadsResponse
-	if err := c.do(http.MethodGet, "/downloads", nil, &resp); err != nil {
+// Films lists the films downloaded to the instance.
+func (c *Client) Films() ([]Film, error) {
+	var resp FilmsResponse
+	if err := c.do(http.MethodGet, "/films", nil, &resp); err != nil {
 		return nil, err
 	}
 	return resp.Items, nil
+}
+
+// SetFilmDownload continues or stops a film's download on the instance.
+func (c *Client) SetFilmDownload(req FilmDownloadRequest) error {
+	return c.do(http.MethodPost, "/films/download", req, nil)
+}
+
+// DeleteFilm deletes one downloaded film from the instance.
+func (c *Client) DeleteFilm(pageURL string) error {
+	return c.do(http.MethodDelete, "/films?"+url.Values{"url": {pageURL}}.Encode(), nil, nil)
+}
+
+// Settings reads the instance's settings.
+func (c *Client) Settings() (*InstanceSettings, error) {
+	var resp struct {
+		Settings InstanceSettings `json:"settings"`
+	}
+	if err := c.do(http.MethodGet, "/settings", nil, &resp); err != nil {
+		return nil, err
+	}
+	return &resp.Settings, nil
+}
+
+// UpdateSettings replaces the instance's settings.
+func (c *Client) UpdateSettings(settings InstanceSettings) error {
+	return c.do(http.MethodPost, "/settings", settings, nil)
+}
+
+// slow is the client for requests that read a whole video file.
+func (c *Client) slow() *Client {
+	return &Client{Base: c.Base, Token: c.Token, HTTP: slowClient}
+}
+
+// ExportSubtitles writes a media file's embedded subtitles beside it.
+func (c *Client) ExportSubtitles(id string) error {
+	return c.slow().do(http.MethodPost, "/subtitles/export", map[string]any{"id": id}, nil)
+}
+
+// SendSubtitleFile gives the instance a subtitle file for a media item and
+// returns its path there.
+func (c *Client) SendSubtitleFile(file SubtitleFile) (string, error) {
+	var resp struct {
+		Path string `json:"path"`
+	}
+	err := c.do(http.MethodPost, "/subtitles/file", file, &resp)
+	return resp.Path, err
+}
+
+// TranslateCancel stops the instance's running translation.
+func (c *Client) TranslateCancel() error {
+	return c.do(http.MethodPost, "/translate/cancel", nil, nil)
+}
+
+// TranslationPrompt is the prompt that translates a media item's subtitles.
+func (c *Client) TranslationPrompt(id, language string) (string, error) {
+	var resp struct {
+		Prompt string `json:"prompt"`
+	}
+	err := c.slow().do(http.MethodPost, "/translate/prompt", TranslationAnswer{ID: id, Language: language}, &resp)
+	return resp.Prompt, err
+}
+
+// SendTranslation stores a model's answer to the prompt as subtitles and
+// returns their paths on the instance.
+func (c *Client) SendTranslation(answer TranslationAnswer) ([]string, error) {
+	var resp struct {
+		Files []string `json:"files"`
+	}
+	err := c.slow().do(http.MethodPost, "/translate/answer", answer, &resp)
+	return resp.Files, err
 }
 
 // History lists what the instance has cast, newest first.

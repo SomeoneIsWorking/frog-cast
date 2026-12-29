@@ -29,12 +29,12 @@ export const useDownloadsStore = defineStore("downloads", () => {
     mediaType: string,
     track: number
   ) => {
-    downloads.value[key(url, mediaType, track)] = await instanceService.download(
-      useCastStore().optionsSource,
-      url,
-      mediaType,
-      track
-    );
+    const source = useCastStore().optionsSource;
+    const status = await instanceService.download(source, url, mediaType, track);
+    downloads.value[key(url, mediaType, track)] = status;
+    if (source.kind === "remote" && status.status === "INPROGRESS") {
+      poll(url, mediaType, track);
+    }
   };
 
   const poll = (url: string, mediaType: string, track: number) => {

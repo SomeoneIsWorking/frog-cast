@@ -17,7 +17,7 @@ export interface SettingDefinition {
   max?: number;
   step?: number;
   /** Static options for type === "select" */
-  options?: { value: string; label: string }[];
+  options?: { value: string | number; label: string }[];
   /**
    * For type === "dynamic-select": the key of the sibling setting whose
    * current value is passed as the `provider` argument to ListModels().
@@ -73,19 +73,13 @@ export const useSettingsStore = defineStore("settings", () => {
       .filter((category) => category.settings.length > 0);
   });
 
-  const hasSearchResults = computed(() => {
-    return filteredCategories.value.length > 0;
-  });
-
   return {
     // State
     settings,
     searchQuery,
 
     // Computed
-    settingCategories,
     filteredCategories,
-    hasSearchResults,
 
     // Actions
     resetToDefaults,

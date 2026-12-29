@@ -43,57 +43,74 @@
             </div>
             <div class="flex items-center gap-3 mt-1 text-xs text-gray-500">
               <span class="capitalize">{{ t.state }}</span>
-              <span>↓ {{ fmtBytes(t.dlspeed) }}/s</span>
-              <span class="ml-auto">{{ fmtBytes(t.size) }}</span>
+              <span>↓ {{ formatBytes(t.dlspeed) }}/s</span>
+              <span class="ml-auto">{{ formatBytes(t.size) }}</span>
             </div>
           </div>
         </div>
 
         <div
-          v-if="entries.length === 0 && torrents.length === 0"
-          class="text-sm text-gray-500"
+          class="text-xs uppercase tracking-wider text-gray-500 mb-2 flex justify-between"
         >
-          No downloads
+          <span>Films — {{ source.name }}</span>
+          <span v-if="films.length">{{ formatBytes(totalSize) }}</span>
         </div>
-
-        <div
-          v-if="entries.length"
-          class="text-xs uppercase tracking-wider text-gray-500 mb-2"
-        >
-          Web pages — {{ libraryStore.browseSource.name }}
-        </div>
+        <p v-if="error" class="text-sm text-red-500">{{ error }}</p>
+        <p v-else-if="isLoaded && !films.length" class="text-sm text-gray-500">
+          No downloaded films
+        </p>
         <ul>
           <li
-            v-for="item in entries"
-            :key="item.url + '|' + item.type + '|' + item.track"
+            v-for="film in films"
+            :key="film.url"
             class="mb-4 border-b pb-2 flex flex-col gap-2"
           >
-            <div class="flex-1 min-w-0">
-              <div class="text-sm font-medium truncate">
-                {{ item.title || item.url }}
+            <div class="min-w-0">
+              <div class="text-sm font-medium truncate" :title="film.url">
+                {{ film.title || film.url }}
               </div>
               <div class="text-xs text-gray-500">
-                {{ item.type }} • Track {{ item.track }} • {{ item.done }} of
-                {{ item.total }} segments • {{ statusLabel(item.status) }}
+                {{ formatBytes(film.size) }} • {{ stateLabel(film) }}
               </div>
             </div>
 
-            <ProgressBar :progress="item.done" :total="item.total" class="flex-1" />
+            <ProgressBar
+              v-if="film.status !== 'COMPLETED'"
+              :progress="film.done"
+              :total="film.total"
+            />
 
             <div class="flex gap-2">
               <button
-                v-if="item.status === 'STOPPED' || item.status === 'ERROR'"
-                @click.stop="setDownload(item, true)"
-                class="btn-primary"
+                @click="cast(film)"
+                :disabled="busy !== null"
+                class="btn-primary text-sm"
               >
-                <Play></Play>
+                <Play class="w-4 h-4" /> Cast
               </button>
               <button
-                v-if="item.status === 'INPROGRESS'"
-                @click.stop="setDownload(item, false)"
-                class="btn-primary"
+                v-if="film.status === 'INPROGRESS'"
+                @click="setDownload(film, false)"
+                :disabled="busy !== null"
+                class="btn-secondary text-sm"
               >
-                <Square></Square>
+                <Square class="w-4 h-4" /> Stop
+              </button>
+              <button
+                v-else-if="film.status !== 'COMPLETED'"
+                @click="setDownload(film, true)"
+                :disabled="busy !== null"
+                class="btn-secondary text-sm"
+              >
+                <Download class="w-4 h-4" /> Continue
+              </button>
+              <button
+                @click="remove(film)"
+                :disabled="busy !== null || film.casting"
+                :title="film.casting ? 'Being cast' : 'Delete'"
+                class="btn-danger text-sm ml-auto"
+              >
+                <Trash2 class="w-4 h-4" />
               </button>
             </div>
           </li>
@@ -105,29 +122,52 @@
 
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from "vue";
+import { useToast } from "vue-toastification";
+import { useCastStore } from "@/stores/cast";
 import { useLibraryStore } from "@/stores/library";
+import { useConfirm } from "@/composables/useConfirm";
 import { instanceService } from "@/services/instance";
+import { formatBytes } from "@/utils/format";
 import { castapi } from "../../wailsjs/go/models";
 import ProgressBar from "./ProgressBar.vue";
-import { Play, Square } from "lucide-vue-next";
+import { Download, Play, Square, Trash2 } from "lucide-vue-next";
 
+const castStore = useCastStore();
 const libraryStore = useLibraryStore();
+const toast = useToast();
+const { confirm } = useConfirm();
 const modelValue = defineModel<boolean>();
+const emit = defineEmits<{ options: [] }>();
 
-// Every web page track the browsed instance has downloaded or is
-// downloading, polled while the panel is open.
-const entries = ref<castapi.PageDownload[]>([]);
+// Every film on the chosen instance's disk, polled while the panel is open.
+const source = computed(() => libraryStore.browseSource);
+const films = ref<castapi.Film[]>([]);
+const isLoaded = ref(false);
+const error = ref("");
+const busy = ref<string | null>(null);
+const totalSize = computed(() => films.value.reduce((n, f) => n + f.size, 0));
 let timer: number | undefined;
 
 const load = async () => {
-  entries.value = await instanceService.downloads(libraryStore.browseSource);
+  const s = source.value;
+  try {
+    const items = await instanceService.films(s);
+    if (source.value.base !== s.base) return;
+    films.value = items;
+    error.value = "";
+  } catch (e) {
+    if (source.value.base === s.base) error.value = String(e);
+  }
+  isLoaded.value = true;
 };
 
 watch(
-  [modelValue, () => libraryStore.browseSource],
+  [modelValue, source],
   ([open]) => {
     window.clearInterval(timer);
     timer = undefined;
+    films.value = [];
+    isLoaded.value = false;
     if (!open) return;
     load();
     timer = window.setInterval(load, 2000);
@@ -136,37 +176,64 @@ watch(
 );
 onUnmounted(() => window.clearInterval(timer));
 
-const setDownload = async (item: castapi.PageDownload, start: boolean) => {
-  await instanceService.setDownload(libraryStore.browseSource, {
-    url: item.url,
-    type: item.type,
-    track: item.track,
-    start,
-  });
-  await load();
+const run = async (film: castapi.Film, action: () => Promise<void>) => {
+  busy.value = film.url;
+  try {
+    await action();
+  } catch (e) {
+    toast.error(String(e));
+  } finally {
+    busy.value = null;
+  }
 };
 
-const statusLabel = (status: string) =>
-  ({
-    INPROGRESS: "downloading",
-    COMPLETED: "done",
-    STOPPED: "stopped",
-    ERROR: "failed",
-  })[status] || status.toLowerCase();
+const cast = (film: castapi.Film) => {
+  if (source.value.kind === "local" && !castStore.selectedDevice) {
+    toast.warning("Select a device in the Devices tab first.");
+    return;
+  }
+  return run(film, async () => {
+    await castStore.prepare(film.url, source.value, film);
+    modelValue.value = false;
+    emit("options");
+  });
+};
+
+const setDownload = (film: castapi.Film, start: boolean) =>
+  run(film, async () => {
+    await instanceService.setFilmDownload(source.value, film.url, start);
+    await load();
+  });
+
+const remove = (film: castapi.Film) => {
+  const s = source.value;
+  return confirm({
+    title: "Delete Film",
+    message: `Delete ${film.title || film.url} (${formatBytes(film.size)}) from ${s.name}?`,
+    confirmText: "Delete",
+    cancelText: "Cancel",
+    variant: "danger",
+    onConfirm: async () => {
+      await instanceService.deleteFilm(s, film.url);
+      await load();
+    },
+  });
+};
+
+const stateLabel = (film: castapi.Film) => {
+  const percent = film.total
+    ? `${Math.floor((film.done / film.total) * 100)}%`
+    : "0%";
+  const state =
+    {
+      INPROGRESS: `downloading, ${percent}`,
+      COMPLETED: "complete",
+      ERROR: `failed at ${percent}`,
+    }[film.status] ?? `partly downloaded, ${percent}`;
+  return film.casting ? `${state} • being cast` : state;
+};
 
 const torrents = computed(() => libraryStore.torrents);
-
-function fmtBytes(n: number): string {
-  if (!n || n < 0) return "0 B";
-  const u = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < u.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${u[i]}`;
-}
 </script>
 
 <style scoped>

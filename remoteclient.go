@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"frog-cast/pkg/castapi"
 	"frog-cast/pkg/options"
@@ -42,7 +43,27 @@ func (a *App) RemoteState(base, token string) (*PlaybackState, error) {
 }
 
 func (a *App) RemotePlay(base, token, id, deviceIp string, opts RemotePlayOptions) (*PlaybackState, error) {
-	return castapi.New(base, token).Play(id, deviceIp, opts)
+	var state *PlaybackState
+	err := a.withExtraction(base, token, id, func(c *castapi.Client) (err error) {
+		state, err = c.Play(id, deviceIp, opts)
+		return err
+	})
+	return state, err
+}
+
+// withExtraction runs a request about a web page on another instance. When
+// that instance can't extract the page, it is extracted here, sent there and
+// the request made again.
+func (a *App) withExtraction(base, token, pageURL string, request func(*castapi.Client) error) error {
+	c := castapi.New(base, token)
+	err := request(c)
+	if !errors.Is(err, castapi.ErrNeedsExtraction) {
+		return err
+	}
+	if _, err := a.sendExtracted(base, token, pageURL); err != nil {
+		return err
+	}
+	return request(c)
 }
 
 func (a *App) RemoteControl(base, token, action string, value float64) (*PlaybackState, error) {
@@ -93,13 +114,42 @@ func (a *App) RemoteTranslateFile(base, token, id, language string) error {
 	return castapi.New(base, token).TranslateFile(id, language)
 }
 
-func (a *App) RemoteTranslateStatus(base, token string) (*translateStatus, error) {
-	s, err := castapi.New(base, token).TranslateStatus()
+func (a *App) RemoteTranslateStatus(base, token string) (*castapi.TranslateStatus, error) {
+	return castapi.New(base, token).TranslateStatus()
+}
+
+func (a *App) RemoteTranslateCancel(base, token string) error {
+	return castapi.New(base, token).TranslateCancel()
+}
+
+func (a *App) RemoteTranslationPrompt(base, token, id, language string) (string, error) {
+	return castapi.New(base, token).TranslationPrompt(id, language)
+}
+
+func (a *App) RemoteSendTranslation(base, token string, answer castapi.TranslationAnswer) ([]string, error) {
+	return castapi.New(base, token).SendTranslation(answer)
+}
+
+func (a *App) RemoteExportSubtitles(base, token, id string) error {
+	return castapi.New(base, token).ExportSubtitles(id)
+}
+
+// RemoteSendSubtitleFile gives another instance a subtitle file of this
+// machine for a media item, and returns its path there.
+func (a *App) RemoteSendSubtitleFile(base, token, id, path string) (string, error) {
+	content, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	out := translateStatus(*s)
-	return &out, nil
+	return castapi.New(base, token).SendSubtitleFile(castapi.SubtitleFile{ID: id, Name: filepath.Base(path), Content: content})
+}
+
+func (a *App) RemoteSettings(base, token string) (*castapi.InstanceSettings, error) {
+	return castapi.New(base, token).Settings()
+}
+
+func (a *App) RemoteUpdateSettings(base, token string, settings castapi.InstanceSettings) error {
+	return castapi.New(base, token).UpdateSettings(settings)
 }
 
 func (a *App) RemoteUpdateSubtitle(base, token string, opts options.SubtitleCastOptions) error {
@@ -114,10 +164,11 @@ func (a *App) RemoteChangeTracks(base, token string, change TrackChange) (*Playb
 // to cast it there with RemotePlay: from its own extraction when it has one
 // or a script for the page, else from one made here and sent to it.
 func (a *App) RemoteOpenPage(base, token, pageURL string) (*TrackDisplayInfo, error) {
-	info, err := castapi.New(base, token).TrackInfo(pageURL)
-	if errors.Is(err, castapi.ErrNeedsExtraction) {
-		return a.sendExtracted(base, token, pageURL)
-	}
+	var info *TrackDisplayInfo
+	err := a.withExtraction(base, token, pageURL, func(c *castapi.Client) (err error) {
+		info, err = c.TrackInfo(pageURL)
+		return err
+	})
 	return info, err
 }
 
@@ -128,7 +179,7 @@ func (a *App) sendExtracted(base, token, pageURL string) (*TrackDisplayInfo, err
 	if !isWebURL(pageURL) {
 		return nil, fmt.Errorf("not a web page: %s", pageURL)
 	}
-	if err := a.readyPage(pageURL, 0, 0, true); err != nil {
+	if err := a.readyToOpen(pageURL, true); err != nil {
 		return nil, err
 	}
 	if _, err := a.RemoteManager.GetMedia(pageURL); err != nil {
@@ -159,7 +210,12 @@ func (a *App) sendExtracted(base, token, pageURL string) (*TrackDisplayInfo, err
 // RemoteSetDownload starts or stops downloading a web page track on another
 // instance.
 func (a *App) RemoteSetDownload(base, token string, req castapi.DownloadRequest) (*castapi.DownloadStatus, error) {
-	return castapi.New(base, token).SetDownload(req)
+	var status *castapi.DownloadStatus
+	err := a.withExtraction(base, token, req.URL, func(c *castapi.Client) (err error) {
+		status, err = c.SetDownload(req)
+		return err
+	})
+	return status, err
 }
 
 // RemoteDownload reports a web page track's download on another instance.
@@ -167,10 +223,22 @@ func (a *App) RemoteDownload(base, token, pageURL, kind string, track int) (*cas
 	return castapi.New(base, token).Download(pageURL, kind, track)
 }
 
-// RemoteDownloads lists the web page tracks another instance has downloaded
-// or is downloading.
-func (a *App) RemoteDownloads(base, token string) ([]castapi.PageDownload, error) {
-	return castapi.New(base, token).Downloads()
+// RemoteFilms lists the films downloaded to another instance.
+func (a *App) RemoteFilms(base, token string) ([]castapi.Film, error) {
+	return castapi.New(base, token).Films()
+}
+
+// RemoteSetFilmDownload continues or stops a film's download on another
+// instance.
+func (a *App) RemoteSetFilmDownload(base, token string, req castapi.FilmDownloadRequest) error {
+	return a.withExtraction(base, token, req.URL, func(c *castapi.Client) error {
+		return c.SetFilmDownload(req)
+	})
+}
+
+// RemoteDeleteFilm deletes one downloaded film from another instance.
+func (a *App) RemoteDeleteFilm(base, token, pageURL string) error {
+	return castapi.New(base, token).DeleteFilm(pageURL)
 }
 
 // RemoteHistory lists what another instance has cast, newest first.

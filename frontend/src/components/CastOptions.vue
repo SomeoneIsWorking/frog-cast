@@ -8,7 +8,7 @@ import TranslationStreamModal from "./TranslationStreamModal.vue";
 import { useToast } from "vue-toastification";
 import FileSelector from "./FileSelector.vue";
 import { qualityOptions } from "@/data/qualityOptions";
-import { OpenMediaFolder } from "../../wailsjs/go/main/App";
+import { OpenMediaFolder, RemoteSendSubtitleFile } from "../../wailsjs/go/main/App";
 import TrackDownloader from "./TrackDownloader.vue";
 
 const castStore = useCastStore();
@@ -31,6 +31,20 @@ const handleConfirm = async () => {
   } finally {
     isLoading.value = false;
   }
+};
+
+const setSubtitleFile = (path?: string) => {
+  castStore.castOptions!.SubtitlePath = path ?? "";
+};
+
+// A file picked on this computer is sent to the instance that casts.
+const pickSubtitleFile = async (path: string) => {
+  const s = castStore.optionsSource;
+  setSubtitleFile(
+    s.kind === "remote"
+      ? await RemoteSendSubtitleFile(s.base, s.token, trackInfo.value!.Path, path)
+      : path
+  );
 };
 
 const openTranslationModal = () => {
@@ -88,7 +102,7 @@ const isTranslating = computed(
               :key="d.host"
               :value="d.host"
             >
-              {{ d.host === "local" ? d.name + " (remote host)" : d.name }}
+              {{ d.host === "local" ? castStore.optionsSource.name + " (no TV)" : d.name }}
             </option>
           </select>
         </template>
@@ -167,7 +181,9 @@ const isTranslating = computed(
         <template v-if="castStore.castOptions?.SubtitleType === 'external'">
           <label></label>
           <FileSelector
-            v-model="castStore.castOptions.SubtitlePath"
+            :model-value="castStore.castOptions.SubtitlePath"
+            @update:model-value="setSubtitleFile"
+            @picked="pickSubtitleFile"
             placeholder="Select subtitle file"
             :accepted-extensions="['srt', 'vtt', 'ass']"
           />
@@ -188,7 +204,7 @@ const isTranslating = computed(
         </select>
         <label></label>
         <div class="flex justify-end gap-2">
-          <button @click="openCacheFolder" class="btn-secondary">
+          <button v-if="!isRemote" @click="openCacheFolder" class="btn-secondary">
             <Cloud></Cloud>
             Open Cache Folder
           </button>

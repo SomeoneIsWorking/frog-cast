@@ -3,10 +3,10 @@ package remote
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"path/filepath"
 	"frog-cast/pkg/cache"
 	"frog-cast/pkg/hls"
+	"net/url"
+	"path/filepath"
 )
 
 type TrackResolver struct {
@@ -51,7 +51,7 @@ func (this *TrackResolver) GetPlaylist(ctx context.Context) (*hls.TrackPlaylist,
 		return nil, nil, err
 	}
 	data, err := cache.Get(
-		filepath.Join(this.StorageDirectory, "playlist.m3u8"),
+		filepath.Join(this.StorageDirectory, trackPlaylist),
 		func() ([]byte, error) {
 			return this.FileDownloader.DownloadFile(ctx, url)
 		},
@@ -61,6 +61,9 @@ func (this *TrackResolver) GetPlaylist(ctx context.Context) (*hls.TrackPlaylist,
 	}
 	playlist, err := hls.ParseTrackPlaylist(string(data))
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := settleRetired(this.StorageDirectory, playlist); err != nil {
 		return nil, nil, err
 	}
 	return playlist, url, nil

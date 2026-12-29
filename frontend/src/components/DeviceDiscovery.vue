@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { Device } from "@/services/device";
+import { computed, watch } from "vue";
 import { useCastStore } from "../stores/cast";
+import { useLibraryStore } from "../stores/library";
 import { RefreshCw, Cast, Check, Loader2, Network } from "lucide-vue-next";
 import { main } from "../../wailsjs/go/models";
 
 const emit = defineEmits<{
-  select: [device: Device];
+  select: [device?: Device];
   discover: [];
 }>();
 
@@ -18,8 +20,52 @@ const localDevice = {
 } as main.Device;
 
 const store = useCastStore();
+const libraryStore = useLibraryStore();
+
+// With another instance chosen, its cast targets are listed: it does the
+// casting, so what this computer sees doesn't matter.
+const source = computed(() => libraryStore.browseSource);
+const isRemote = computed(() => source.value.kind === "remote");
+const isLoading = computed(() =>
+  isRemote.value ? store.isLoadingTargets : store.isLoading
+);
+const targets = computed(() =>
+  isRemote.value && store.isLoadingTargets ? [] : store.remoteDevices
+);
+const devices = computed(() =>
+  isRemote.value
+    ? targets.value.map(
+        (d) =>
+          ({
+            address: d.host === "local" ? "local" : d.host,
+            name: d.host === "local" ? `${source.value.name} (no TV)` : d.name,
+            type: "Chromecast",
+            url: d.host,
+            host: d.host,
+          }) as main.Device
+      )
+    : [localDevice, ...store.devices]
+);
+const isSelected = (device: Device) =>
+  isRemote.value
+    ? store.remoteTargetHost === device.host
+    : store.selectedDevice?.url === device.url;
+
+const search = () =>
+  isRemote.value
+    ? store.loadRemoteTargets(source.value, true)
+    : store.discoverDevices();
+
+watch(source, (s) => {
+  if (s.kind === "remote") store.loadRemoteTargets(s);
+});
 
 const selectDevice = (device: Device) => {
+  if (isRemote.value) {
+    store.remoteTargetHost = device.host;
+    emit("select");
+    return;
+  }
   store.selectDevice(device);
   emit("select", device);
 };
@@ -30,12 +76,12 @@ const selectDevice = (device: Device) => {
     <div class="flex items-center justify-between mb-4">
       <div></div>
       <button
-        @click="store.discoverDevices"
-        :disabled="store.isLoading"
+        @click="search"
+        :disabled="isLoading"
         class="btn-primary"
       >
-        <RefreshCw :size="18" :class="{ 'animate-spin': store.isLoading }" />
-        {{ store.isLoading ? "Searching..." : "Scan Network" }}
+        <RefreshCw :size="18" :class="{ 'animate-spin': isLoading }" />
+        {{ isLoading ? "Searching..." : "Scan Network" }}
       </button>
     </div>
 
@@ -43,13 +89,13 @@ const selectDevice = (device: Device) => {
       <!-- Device List -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div
-          v-for="device in [localDevice, ...store.devices]"
+          v-for="device in devices"
           :key="device.url"
           @click="selectDevice(device)"
           :class="[
             'device-item',
             {
-              'device-item-selected': store.selectedDevice?.url === device.url,
+              'device-item-selected': isSelected(device),
             },
           ]"
         >
@@ -64,7 +110,7 @@ const selectDevice = (device: Device) => {
               <p class="text-xs text-gray-500 truncate" v-if="device.address !== 'local'">{{ device.address }}</p>
             </div>
           </div>
-          <div v-if="store.selectedDevice?.url === device.url" class="shrink-0">
+          <div v-if="isSelected(device)" class="shrink-0">
             <Check :size="24" class="text-blue-400" />
           </div>
         </div>
@@ -72,17 +118,17 @@ const selectDevice = (device: Device) => {
 
       <!-- Device Count -->
       <div
-        v-if="store.hasDevices && !store.isLoading"
+        v-if="devices.length > 1 && !isLoading"
         class="text-sm text-gray-500"
       >
-        Found {{ store.devices.length }} device{{
-          store.devices.length > 1 ? "s" : ""
+        Found {{ devices.length - 1 }} device{{
+          devices.length > 2 ? "s" : ""
         }}
       </div>
 
       <!-- Loading State -->
       <div
-        v-if="store.isLoading"
+        v-if="isLoading"
         class="flex flex-col items-center justify-center py-12"
       >
         <Loader2 :size="48" class="text-blue-400 mb-4 animate-spin" />
@@ -91,15 +137,15 @@ const selectDevice = (device: Device) => {
 
       <!-- Empty State -->
       <div
-        v-else-if="!store.hasDevices"
+        v-else-if="devices.length < 2"
         class="flex flex-col items-center justify-center py-12"
       >
         <Cast :size="64" class="text-gray-600 mb-4" />
         <p class="text-gray-400 text-lg mb-2">No devices found</p>
         <p class="text-gray-500 text-sm mb-6">
-          Make sure your Chromecast is on the same network
+          The Chromecast has to be on the same network
         </p>
-        <button @click="store.discoverDevices" class="btn-primary">
+        <button @click="search" class="btn-primary">
           Search for Devices
         </button>
       </div>

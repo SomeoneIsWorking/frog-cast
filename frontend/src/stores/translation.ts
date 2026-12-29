@@ -57,8 +57,7 @@ export const useTranslationStore = defineStore("translation", () => {
     toast.info("Translation cancelled");
   });
 
-  // When a remote single-file translation is running we poll status (no live
-  // stream is delivered over HTTP).
+  // A remote translation is polled, its output so far included.
   let remotePoll: number | null = null;
   let activeRemote: Source | null = null;
   function stopRemotePoll() {
@@ -93,11 +92,15 @@ export const useTranslationStore = defineStore("translation", () => {
       remotePoll = window.setInterval(async () => {
         try {
           const st = await RemoteTranslateStatus(base, token);
+          streamContent.value = st.stream ?? "";
           if (!st.inProgress) {
             stopRemotePoll();
             isTranslating.value = false;
             activePath.value = null;
-            if (st.error) {
+            isCancelling.value = false;
+            if (st.error === "cancelled") {
+              toast.info("Translation cancelled");
+            } else if (st.error) {
               toast.error(`Translation failed: ${st.error}`);
             } else {
               translatedFiles.value = st.files || [];
@@ -131,12 +134,11 @@ export const useTranslationStore = defineStore("translation", () => {
     if (!isTranslating.value) return;
     isCancelling.value = true;
     if (activeRemote) {
-      // No remote single-file cancel endpoint; stop watching and let it finish.
-      stopRemotePoll();
-      isTranslating.value = false;
-      isCancelling.value = false;
-      activePath.value = null;
-      return;
+      // The poll sees it end.
+      const { RemoteTranslateCancel } = await import(
+        "../../wailsjs/go/main/App"
+      );
+      return await RemoteTranslateCancel(activeRemote.base, activeRemote.token);
     }
     await CancelTranslation();
   }

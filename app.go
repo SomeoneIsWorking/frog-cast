@@ -68,6 +68,9 @@ type App struct {
 
 	translationCancel context.CancelFunc
 	translationMu     sync.Mutex
+
+	// filmMu keeps a film from being deleted as unused while it is taken up.
+	filmMu sync.Mutex
 }
 
 func (a *App) createApplication() {
@@ -135,6 +138,7 @@ func (a *App) startServices(ctx context.Context) error {
 	// Wire the library scanner in so /library serves real items instead of
 	// the history fallback.
 	a.httpServer.SetLibraryLister(a)
+	go a.deleteUnusedFilmsHourly(ctx)
 	return a.mediaServer.Start()
 }
 
@@ -253,25 +257,45 @@ func (a *App) CastToDevice(deviceIp string, fileNameOrUrl string, castOptions *o
 	return a.castWithStyle(deviceIp, fileNameOrUrl, castOptions, nil, true)
 }
 
-// readyPage checks a web page's cached stream before it is cast, dropping it
-// when its links no longer load. Without a browser on this screen
-// (browserHere false), a page that would then need one is refused with
-// castapi.ErrNeedsExtraction.
+// readyPage makes sure the tracks of a web page can be played or downloaded,
+// extracting it again when its stored links no longer load; a negative track
+// leaves that kind out. Without a browser on this screen (browserHere false),
+// a page that needs one is refused with castapi.ErrNeedsExtraction. What is
+// downloaded of the page stays either way.
 func (a *App) readyPage(pageURL string, videoTrack, audioTrack int, browserHere bool) error {
-	dropped, reason := a.RemoteManager.DropIfStale(a.ctx, pageURL, videoTrack, audioTrack)
-	if !dropped && reason != nil {
-		return reason
-	}
-	if dropped {
-		logger.Warn("Cached stream no longer loads, extracting again", "url", pageURL, "reason", reason)
-	}
-	if browserHere || a.RemoteManager.HasExtraction(pageURL) || (extractor.HasScript(pageURL) && webextract.Available()) {
+	known := a.RemoteManager.HasExtraction(pageURL)
+	expired := a.RemoteManager.CheckLinks(a.ctx, pageURL, videoTrack, audioTrack)
+	if known && expired == nil {
 		return nil
 	}
-	if dropped {
-		return fmt.Errorf("the page's stream link expired (%v); send it again from the desktop app: %w", reason, castapi.ErrNeedsExtraction)
+	if browserHere || (extractor.HasScript(pageURL) && webextract.Available()) {
+		if !known {
+			return nil // extracted when it is opened
+		}
+		logger.Warn("Cached stream no longer loads, extracting again", "url", pageURL, "reason", expired)
+		return a.RemoteManager.Refresh(pageURL)
+	}
+	if known {
+		return fmt.Errorf("the page's stream link expired (%v); send it again from the desktop app: %w", expired, castapi.ErrNeedsExtraction)
 	}
 	return fmt.Errorf("this instance can't extract the page (no site script, or no browser engine when headless): send it from the desktop app: %w", castapi.ErrNeedsExtraction)
+}
+
+// readyToOpen is readyPage before a track is chosen: for the downloaded
+// tracks, which may outlive the page's links, else the first ones.
+func (a *App) readyToOpen(pageURL string, browserHere bool) error {
+	video, audio := 0, 0
+	film, err := a.RemoteManager.Film(pageURL)
+	if err != nil {
+		return err
+	}
+	if film != nil {
+		video = film.Video.Index
+		if film.Audio != nil {
+			audio = film.Audio.Index
+		}
+	}
+	return a.readyPage(pageURL, video, audio, browserHere)
 }
 
 // castWithStyle casts with the subtitle style of the controller that started
@@ -279,6 +303,7 @@ func (a *App) readyPage(pageURL string, videoTrack, audioTrack int, browserHere 
 // the one this instance keeps for the media. browserHere is whether a web
 // page may be extracted in a browser on this screen.
 func (a *App) castWithStyle(deviceIp, fileNameOrUrl string, castOptions *options.CastOptions, style *castapi.SubtitleStyle, browserHere bool) (*PlaybackState, error) {
+	a.markFilmUsed(fileNameOrUrl)
 	if isWebURL(fileNameOrUrl) {
 		if err := a.readyPage(fileNameOrUrl, castOptions.VideoTrack, castOptions.AudioTrack, browserHere); err != nil {
 			return nil, err
@@ -337,7 +362,7 @@ func (a *App) prepareStream(fileNameOrUrl string, opts options.StreamOptions) (s
 			return "", 0, fmt.Errorf("failed to create remote handler: %w", err)
 		}
 		a.mediaServer.SetHandler(handler)
-		return manager.Title, manager.GetDuration(), nil
+		return manager.Title, manager.GetDuration(opts.VideoTrack), nil
 	}
 
 	duration, err := ffmpeg.GetVideoDuration(fileNameOrUrl)
@@ -649,12 +674,21 @@ func (a *App) UpdateSubtitleSettings(opts options.SubtitleCastOptions) error {
 	return a.App.SeekToTime(float32(position))
 }
 
-// ClearCache removes the whole media cache, stopping downloads into it first.
+// ClearCache deletes every film and everything else cached, but for what is
+// being cast.
 func (a *App) ClearCache() error {
-	if err := a.RemoteManager.StopAllAndClear(); err != nil {
+	names, err := folders.Films()
+	if err != nil {
 		return err
 	}
-	return folders.DeleteAllCache()
+	var failed []error
+	for _, name := range names {
+		folder := filepath.Join(folders.Cache(), name)
+		if !a.isCasting(folder) {
+			failed = append(failed, a.RemoteManager.Delete(folder))
+		}
+	}
+	return errors.Join(failed...)
 }
 
 // GetCacheStats reports the media cache's size by part.
@@ -668,23 +702,8 @@ func (a *App) GetCacheStats() (*castapi.CacheStats, error) {
 	}, nil
 }
 
-// Downloads lists the web page tracks downloaded or downloading since start.
-func (a *App) Downloads() []castapi.PageDownload {
-	items := []castapi.PageDownload{}
-	for _, d := range a.RemoteManager.Downloads() {
-		items = append(items, castapi.PageDownload{
-			URL: d.URL, Title: d.Title, Type: d.Type, Track: d.Track,
-			DownloadStatus: downloadStatus(&remote.DownloadStatusQeuryResponse{Status: d.Status, Segments: d.Segments}),
-		})
-	}
-	return items
-}
-
 // DeleteTranscodedCache removes only transcoded video segments
 func (a *App) DeleteTranscodedCache() error {
-	if err := a.RemoteManager.StopAllAndClear(); err != nil {
-		return err
-	}
 	return folders.DeleteTranscodedCache()
 }
 
@@ -715,6 +734,20 @@ func (a *App) Export() AppExports {
 // SetDownload starts or stops downloading one track of a web page into the
 // cache, and reports it.
 func (a *App) SetDownload(req castapi.DownloadRequest) (*castapi.DownloadStatus, error) {
+	return a.setDownload(req, true)
+}
+
+func (a *App) setDownload(req castapi.DownloadRequest, browserHere bool) (*castapi.DownloadStatus, error) {
+	if req.Start {
+		a.markFilmUsed(req.URL)
+		video, audio := req.Track, -1
+		if req.Type == "audio" {
+			video, audio = -1, req.Track
+		}
+		if err := a.readyPage(req.URL, video, audio, browserHere); err != nil {
+			return nil, err
+		}
+	}
 	var err error
 	if req.Start {
 		err = a.RemoteManager.StartDownload(req.URL, req.Type, req.Track)
@@ -727,8 +760,12 @@ func (a *App) SetDownload(req castapi.DownloadRequest) (*castapi.DownloadStatus,
 	return a.Download(req.URL, req.Type, req.Track)
 }
 
-// Download reports one web page track's download into the cache.
+// Download reports one web page track's download into the cache, from the
+// stored extraction only: a status read never touches the site.
 func (a *App) Download(pageURL, kind string, track int) (*castapi.DownloadStatus, error) {
+	if !a.RemoteManager.HasExtraction(pageURL) {
+		return nil, fmt.Errorf("%s isn't extracted on this instance: %w", pageURL, castapi.ErrNeedsExtraction)
+	}
 	status, err := a.RemoteManager.GetDownloadStatus(pageURL, kind, track)
 	if err != nil {
 		return nil, err
@@ -1015,7 +1052,14 @@ func (a *App) GetSettings() *Settings {
 
 // UpdateSettings updates the settings
 func (a *App) UpdateSettings(settings Settings) error {
-	return a.settingsStore.Update(settings)
+	changed := settings.DeleteUnusedDays != a.settingsStore.Get().DeleteUnusedDays
+	if err := a.settingsStore.Update(settings); err != nil {
+		return err
+	}
+	if changed {
+		go a.deleteUnusedFilms()
+	}
+	return nil
 }
 
 // ResetSettings resets settings to defaults

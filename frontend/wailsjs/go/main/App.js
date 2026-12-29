@@ -34,6 +34,10 @@ export function DeleteAllVideoCache() {
   return window['go']['main']['App']['DeleteAllVideoCache']();
 }
 
+export function DeleteFilm(arg1) {
+  return window['go']['main']['App']['DeleteFilm'](arg1);
+}
+
 export function DeleteTranscodedCache() {
   return window['go']['main']['App']['DeleteTranscodedCache']();
 }
@@ -50,16 +54,16 @@ export function Download(arg1, arg2, arg3) {
   return window['go']['main']['App']['Download'](arg1, arg2, arg3);
 }
 
-export function Downloads() {
-  return window['go']['main']['App']['Downloads']();
-}
-
 export function Export() {
   return window['go']['main']['App']['Export']();
 }
 
 export function ExportEmbeddedSubtitles(arg1) {
   return window['go']['main']['App']['ExportEmbeddedSubtitles'](arg1);
+}
+
+export function Films() {
+  return window['go']['main']['App']['Films']();
 }
 
 export function GenerateTranslationPrompt(arg1, arg2) {
@@ -146,6 +150,10 @@ export function ProcessPastedTranslation(arg1, arg2, arg3) {
   return window['go']['main']['App']['ProcessPastedTranslation'](arg1, arg2, arg3);
 }
 
+export function Recast() {
+  return window['go']['main']['App']['Recast']();
+}
+
 export function RemoteAddTorrent(arg1, arg2, arg3) {
   return window['go']['main']['App']['RemoteAddTorrent'](arg1, arg2, arg3);
 }
@@ -166,6 +174,10 @@ export function RemoteControl(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['RemoteControl'](arg1, arg2, arg3, arg4);
 }
 
+export function RemoteDeleteFilm(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RemoteDeleteFilm'](arg1, arg2, arg3);
+}
+
 export function RemoteDevices(arg1, arg2) {
   return window['go']['main']['App']['RemoteDevices'](arg1, arg2);
 }
@@ -174,8 +186,12 @@ export function RemoteDownload(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['RemoteDownload'](arg1, arg2, arg3, arg4, arg5);
 }
 
-export function RemoteDownloads(arg1, arg2) {
-  return window['go']['main']['App']['RemoteDownloads'](arg1, arg2);
+export function RemoteExportSubtitles(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RemoteExportSubtitles'](arg1, arg2, arg3);
+}
+
+export function RemoteFilms(arg1, arg2) {
+  return window['go']['main']['App']['RemoteFilms'](arg1, arg2);
 }
 
 export function RemoteHistory(arg1, arg2) {
@@ -226,8 +242,24 @@ export function RemoteSeasonStatus(arg1, arg2) {
   return window['go']['main']['App']['RemoteSeasonStatus'](arg1, arg2);
 }
 
+export function RemoteSendSubtitleFile(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['RemoteSendSubtitleFile'](arg1, arg2, arg3, arg4);
+}
+
+export function RemoteSendTranslation(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RemoteSendTranslation'](arg1, arg2, arg3);
+}
+
 export function RemoteSetDownload(arg1, arg2, arg3) {
   return window['go']['main']['App']['RemoteSetDownload'](arg1, arg2, arg3);
+}
+
+export function RemoteSetFilmDownload(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RemoteSetFilmDownload'](arg1, arg2, arg3);
+}
+
+export function RemoteSettings(arg1, arg2) {
+  return window['go']['main']['App']['RemoteSettings'](arg1, arg2);
 }
 
 export function RemoteState(arg1, arg2) {
@@ -242,6 +274,10 @@ export function RemoteTrackInfo(arg1, arg2, arg3) {
   return window['go']['main']['App']['RemoteTrackInfo'](arg1, arg2, arg3);
 }
 
+export function RemoteTranslateCancel(arg1, arg2) {
+  return window['go']['main']['App']['RemoteTranslateCancel'](arg1, arg2);
+}
+
 export function RemoteTranslateFile(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['RemoteTranslateFile'](arg1, arg2, arg3, arg4);
 }
@@ -252,6 +288,14 @@ export function RemoteTranslateSeason(arg1, arg2, arg3, arg4, arg5, arg6) {
 
 export function RemoteTranslateStatus(arg1, arg2) {
   return window['go']['main']['App']['RemoteTranslateStatus'](arg1, arg2);
+}
+
+export function RemoteTranslationPrompt(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['RemoteTranslationPrompt'](arg1, arg2, arg3, arg4);
+}
+
+export function RemoteUpdateSettings(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RemoteUpdateSettings'](arg1, arg2, arg3);
 }
 
 export function RemoteUpdateSubtitle(arg1, arg2, arg3) {
@@ -276,6 +320,10 @@ export function SeekTo(arg1) {
 
 export function SetDownload(arg1) {
   return window['go']['main']['App']['SetDownload'](arg1);
+}
+
+export function SetFilmDownload(arg1) {
+  return window['go']['main']['App']['SetFilmDownload'](arg1);
 }
 
 export function SetMuted(arg1) {

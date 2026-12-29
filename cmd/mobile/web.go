@@ -45,7 +45,7 @@ func newWebView(s *session) *webView {
 	})
 	paste.Importance = widget.LowImportance
 
-	v.open = widget.NewButtonWithIcon("Open", theme.SearchIcon(), func() { v.openPage(v.link.Text) })
+	v.open = widget.NewButtonWithIcon("Open", theme.SearchIcon(), func() { v.openPage(v.link.Text, nil) })
 	v.open.Importance = widget.HighImportance
 	v.status = caption("")
 	v.status.Hide()
@@ -58,12 +58,21 @@ func newWebView(s *session) *webView {
 
 // show opens a link on the Web page screen, where its progress shows.
 func (v *webView) show(link string) {
+	v.showPage(link, nil)
+}
+
+// showFilm opens a downloaded film with its downloaded tracks chosen.
+func (v *webView) showFilm(f castapi.Film) {
+	v.showPage(f.URL, &f)
+}
+
+func (v *webView) showPage(link string, film *castapi.Film) {
 	v.s.tabs.Select(tabLibrary)
 	if v.s.library.pages.top() != v.content {
 		v.s.library.pages.push("Web page", v.content)
 	}
 	v.link.SetText(link)
-	v.openPage(link)
+	v.openPage(link, film)
 }
 
 func (v *webView) setStatus(text string) {
@@ -72,8 +81,9 @@ func (v *webView) setStatus(text string) {
 	v.status.Refresh()
 }
 
-// openPage finds the page's stream and shows its Cast options.
-func (v *webView) openPage(link string) {
+// openPage finds the page's stream and shows its Cast options, with a
+// downloaded film's tracks chosen.
+func (v *webView) openPage(link string, film *castapi.Film) {
 	pageURL := strings.TrimSpace(link)
 	if u, err := url.Parse(pageURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		v.s.ui.fail(errors.New("enter a web page link (http or https)"))
@@ -97,7 +107,7 @@ func (v *webView) openPage(link string) {
 			if v.options != nil {
 				v.options.close()
 			}
-			v.options = newPageOptions(v, pageURL, info)
+			v.options = newPageOptions(v, pageURL, info, film)
 			v.s.library.pages.push("Cast options", v.options.content)
 		})
 	}()

@@ -10,14 +10,21 @@ interface Props {
   acceptedExtensions: string[];
   placeholder?: string;
   dialogTitle?: string;
+  // urlOnly: files of this computer make no sense here (another instance).
+  urlOnly?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   modelValue: "",
   dialogTitle: "Select File",
+  urlOnly: false,
 });
 
 const modelValue = defineModel<string>();
+const emit = defineEmits<{
+  // A file chosen on this computer, by dialog or drop; typing is no pick.
+  picked: [path: string];
+}>();
 
 const dropZoneRef = ref<HTMLElement | null>(null);
 const isHovering = ref(false);
@@ -26,6 +33,7 @@ const isHovering = ref(false);
 const handleFileSelect = (filePath: string) => {
   if (isAcceptedFile(filePath, props.acceptedExtensions)) {
     modelValue.value = filePath;
+    emit("picked", filePath);
   }
 };
 
@@ -46,7 +54,7 @@ useOnFileDrop({
   dropZoneRef,
   acceptedExtensions: props.acceptedExtensions,
   onDrop: (paths) => {
-    if (paths && paths.length > 0) {
+    if (!props.urlOnly && paths && paths.length > 0) {
       const filePath = paths[0];
       handleFileSelect(filePath);
     }
@@ -61,15 +69,16 @@ useOnFileDrop({
       <input
         v-model="modelValue"
         type="text"
-        placeholder="Input URL or file path"
+        :placeholder="urlOnly ? 'Web page or stream URL' : 'URL or file path'"
         class="flex-1"
       />
-      <button @click="openFileDialog" class="btn-secondary">Browse</button>
+      <button v-if="!urlOnly" @click="openFileDialog" class="btn-secondary">Browse</button>
       <slot></slot>
     </div>
 
     <!-- Drag and Drop Zone -->
     <div
+      v-show="!urlOnly"
       ref="dropZoneRef"
       class="drop-zone flex space-x-2"
       style="--wails-drop-target: drop"

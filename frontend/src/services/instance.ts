@@ -1,4 +1,4 @@
-import { castapi, options } from "../../wailsjs/go/models";
+import { castapi, main, options } from "../../wailsjs/go/models";
 import type { Source } from "./source";
 
 // instanceService reaches one instance's history, media cache and web page
@@ -67,13 +67,117 @@ export const instanceService = {
     return await app.GetCacheStats();
   },
 
-  async downloads(s: Source): Promise<castapi.PageDownload[]> {
+  // settings are all of this computer's, or the ones a remote instance shares.
+  async settings(
+    s: Source
+  ): Promise<main.Settings | castapi.InstanceSettings> {
     if (s.kind === "remote") {
-      const { RemoteDownloads } = await import("../../wailsjs/go/main/App");
-      return await RemoteDownloads(s.base, s.token);
+      const { RemoteSettings } = await import("../../wailsjs/go/main/App");
+      return await RemoteSettings(s.base, s.token);
     }
-    const { Downloads } = await import("../../wailsjs/go/main/App");
-    return await Downloads();
+    const { GetSettings } = await import("../../wailsjs/go/main/App");
+    return await GetSettings();
+  },
+
+  async saveSettings(s: Source, settings: Record<string, any>): Promise<void> {
+    if (s.kind === "remote") {
+      const { RemoteUpdateSettings } = await import(
+        "../../wailsjs/go/main/App"
+      );
+      return await RemoteUpdateSettings(
+        s.base,
+        s.token,
+        settings as castapi.InstanceSettings
+      );
+    }
+    const { UpdateSettings } = await import("../../wailsjs/go/main/App");
+    return await UpdateSettings(settings as main.Settings);
+  },
+
+  // films lists every film downloaded to the instance, finished or not.
+  async films(s: Source): Promise<castapi.Film[]> {
+    if (s.kind === "remote") {
+      const { RemoteFilms } = await import("../../wailsjs/go/main/App");
+      return await RemoteFilms(s.base, s.token);
+    }
+    const { Films } = await import("../../wailsjs/go/main/App");
+    return await Films();
+  },
+
+  // setFilmDownload continues or stops a film's download.
+  async setFilmDownload(s: Source, url: string, start: boolean): Promise<void> {
+    if (s.kind === "remote") {
+      const { RemoteSetFilmDownload } = await import(
+        "../../wailsjs/go/main/App"
+      );
+      return await RemoteSetFilmDownload(s.base, s.token, { url, start });
+    }
+    const { SetFilmDownload } = await import("../../wailsjs/go/main/App");
+    return await SetFilmDownload({ url, start });
+  },
+
+  async deleteFilm(s: Source, url: string): Promise<void> {
+    if (s.kind === "remote") {
+      const { RemoteDeleteFilm } = await import("../../wailsjs/go/main/App");
+      return await RemoteDeleteFilm(s.base, s.token, url);
+    }
+    const { DeleteFilm } = await import("../../wailsjs/go/main/App");
+    return await DeleteFilm(url);
+  },
+
+  // exportSubtitles writes a media file's embedded subtitles beside it.
+  async exportSubtitles(s: Source, path: string): Promise<void> {
+    if (s.kind === "remote") {
+      const { RemoteExportSubtitles } = await import(
+        "../../wailsjs/go/main/App"
+      );
+      return await RemoteExportSubtitles(s.base, s.token, path);
+    }
+    const { ExportEmbeddedSubtitles } = await import(
+      "../../wailsjs/go/main/App"
+    );
+    return await ExportEmbeddedSubtitles(path);
+  },
+
+  // translationPrompt is the prompt to paste into another model.
+  async translationPrompt(
+    s: Source,
+    path: string,
+    language: string
+  ): Promise<string> {
+    if (s.kind === "remote") {
+      const { RemoteTranslationPrompt } = await import(
+        "../../wailsjs/go/main/App"
+      );
+      return await RemoteTranslationPrompt(s.base, s.token, path, language);
+    }
+    const { GenerateTranslationPrompt } = await import(
+      "../../wailsjs/go/main/App"
+    );
+    return await GenerateTranslationPrompt(path, language);
+  },
+
+  // sendTranslation stores that model's answer as subtitles.
+  async sendTranslation(
+    s: Source,
+    path: string,
+    language: string,
+    answer: string
+  ): Promise<string[]> {
+    if (s.kind === "remote") {
+      const { RemoteSendTranslation } = await import(
+        "../../wailsjs/go/main/App"
+      );
+      return await RemoteSendTranslation(s.base, s.token, {
+        id: path,
+        language,
+        answer,
+      });
+    }
+    const { ProcessPastedTranslation } = await import(
+      "../../wailsjs/go/main/App"
+    );
+    return await ProcessPastedTranslation(path, language, answer);
   },
 
   async setDownload(

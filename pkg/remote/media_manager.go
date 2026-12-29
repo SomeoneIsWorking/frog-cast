@@ -3,27 +3,39 @@ package remote
 import (
 	"context"
 	"fmt"
-	"net/url"
-	"path/filepath"
 	"frog-cast/pkg/events"
 	"frog-cast/pkg/hls"
+	"maps"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"sync"
 )
-
-type CacheProgress struct {
-	TrackType  string
-	TrackIndex int
-}
 
 type MediaManager struct {
 	URL            string
 	Title          string
-	Items          map[string]*TrackManager
+	mu             sync.Mutex // guards items
+	items          map[string]*TrackManager
 	FileDownloader *FileDownloader
 	Manifest       *hls.ManifestPlaylist
 	ManifestURL    *url.URL
 	RootDir        string
 	Cache          bool
-	cacheChannel   chan *CacheProgress
+}
+
+// tracks are the tracks opened so far.
+func (this *MediaManager) tracks() []*TrackManager {
+	this.mu.Lock()
+	defer this.mu.Unlock()
+	return slices.Collect(maps.Values(this.items))
+}
+
+// opened is a track if it was opened already.
+func (this *MediaManager) opened(key string) *TrackManager {
+	this.mu.Lock()
+	defer this.mu.Unlock()
+	return this.items[key]
 }
 
 func (this *MediaManager) StartDownload(mediaType string, index int) error {
@@ -52,7 +64,7 @@ func (this *MediaManager) GetDownloadStatus(mediaType string, track int) (*Downl
 }
 
 func (this *MediaManager) StopAllAndClear() error {
-	for _, item := range this.Items {
+	for _, item := range this.tracks() {
 		err := item.StopAndClear()
 		if err != nil {
 			return err
@@ -61,8 +73,8 @@ func (this *MediaManager) StopAllAndClear() error {
 	return nil
 }
 
-// Probe checks that the video and audio tracks a cast would play can still
-// be fetched, for whatever isn't on disk yet.
+// Probe checks that the video and audio tracks can still be fetched, for
+// whatever isn't on disk yet. A negative index leaves that kind out.
 func (this *MediaManager) Probe(ctx context.Context, videoTrack, audioTrack int) error {
 	tracks := []struct {
 		kind  string
@@ -75,6 +87,9 @@ func (this *MediaManager) Probe(ctx context.Context, videoTrack, audioTrack int)
 		}{"audio", audioTrack})
 	}
 	for _, t := range tracks {
+		if t.index < 0 {
+			continue
+		}
 		track, err := this.GetTrack(ctx, t.kind, t.index)
 		if err != nil {
 			return err
@@ -86,8 +101,8 @@ func (this *MediaManager) Probe(ctx context.Context, videoTrack, audioTrack int)
 	return nil
 }
 
-func (this *MediaManager) GetDuration() float64 {
-	trackManager, err := this.GetTrack(context.Background(), "video", 0)
+func (this *MediaManager) GetDuration(videoTrack int) float64 {
+	trackManager, err := this.GetTrack(context.Background(), "video", videoTrack)
 	if err != nil {
 		return 0
 	}
@@ -106,7 +121,7 @@ func NewMediaManager(
 	return &MediaManager{
 		URL:            url,
 		RootDir:        rootDir,
-		Items:          make(map[string]*TrackManager),
+		items:          make(map[string]*TrackManager),
 		FileDownloader: fileDownloader,
 		Manifest:       manifest,
 		ManifestURL:    manifestUrl,
@@ -121,7 +136,7 @@ func (this *MediaManager) GetTrack(
 	trackIndex int,
 ) (*TrackManager, error) {
 	key := fmt.Sprintf("%s_%d", trackType, trackIndex)
-	if item, exists := this.Items[key]; exists {
+	if item := this.opened(key); item != nil {
 		return item, nil
 	}
 
@@ -146,19 +161,24 @@ func (this *MediaManager) GetTrack(
 		cacheChannel,
 	)
 
+	this.mu.Lock()
+	defer this.mu.Unlock()
+	if item, exists := this.items[key]; exists {
+		return item, nil
+	}
 	go func() {
 		for range cacheChannel {
+			status := trackManager.GetDownloadStatus()
 			events.Emit("download:progress", &DownloadStatus{
-				Status:    trackManager.DownloadStatus,
-				Segments:  trackManager.DownloadedSegments,
+				Status:    status.Status,
+				Segments:  status.Segments,
 				URL:       this.URL,
 				MediaType: trackType,
 				Track:     trackIndex,
 			})
 		}
 	}()
-	
-	this.Items[key] = trackManager
+	this.items[key] = trackManager
 	return trackManager, nil
 }
 

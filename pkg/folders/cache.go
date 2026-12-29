@@ -64,15 +64,6 @@ func GetCacheStats() (*CacheStats, error) {
 	return stats, err
 }
 
-// DeleteAllCache removes all cache files
-func DeleteAllCache() error {
-	cachePath := Cache()
-	if _, err := os.Stat(cachePath); os.IsNotExist(err) {
-		return nil
-	}
-	return os.RemoveAll(cachePath)
-}
-
 // DeleteTranscodedCache removes only transcoded video segments
 func DeleteTranscodedCache() error {
 	cachePath := Cache()

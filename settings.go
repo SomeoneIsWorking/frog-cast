@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"frog-cast/pkg/castapi"
 	"frog-cast/pkg/folders"
 )
 
@@ -15,33 +16,32 @@ const (
 
 func getDefaultSettings() Settings {
 	return Settings{
-		SubtitleBurnIn:             true,
-		IgnoreClosedCaptions:       false,
-		DefaultTranslationLanguage: "English",
-		LLMProvider:                "opencode",
-		LLMApiKey:                  "",
-		LLMModel:                   "",
-		LLMBaseURL:                 "",
-		DefaultQuality:             "5M",
-		SubtitleFontSize:           24,
-		MaxOutputWidth:             0,
-		TranslatePromptTemplate:    "Create a subtitle translation in {{.TargetLanguage}} based on the references in other languages.\nMultiple language tracks from the same video are provided as reference to help you understand context and maintain consistent terminology.\n\nInput format:\ndelay: <seconds>\nduration: <seconds>\n<text>\n\n{{.SubtitleContent}}\n\nOutput the translation in the same format inside <llm_output></llm_output> tags.",
-		MaxSubtitleSamples:         4,
-		NoTranscodeCache:           false,
-		RemoteAPIEnabled:           false,
-		RemoteAPIPort:              9999,
-		RemoteAPIToken:             "",
-		QbtURL:                     "http://127.0.0.1:8080",
-		QbtUser:                    "admin",
-		QbtPass:                    "",
-		QbtSavePath:                "",
+		InstanceSettings: castapi.InstanceSettings{
+			SubtitleBurnIn:             true,
+			DefaultTranslationLanguage: "English",
+			DefaultQuality:             "5M",
+			SubtitleFontSize:           24,
+			TranslatePromptTemplate:    "Create a subtitle translation in {{.TargetLanguage}} based on the references in other languages.\nMultiple language tracks from the same video are provided as reference to help you understand context and maintain consistent terminology.\n\nInput format:\ndelay: <seconds>\nduration: <seconds>\n<text>\n\n{{.SubtitleContent}}\n\nOutput the translation in the same format inside <llm_output></llm_output> tags.",
+			MaxSubtitleSamples:         4,
+		},
+		LLMProvider:      "opencode",
+		LLMApiKey:        "",
+		LLMModel:         "",
+		LLMBaseURL:       "",
+		RemoteAPIEnabled: false,
+		RemoteAPIPort:    9999,
+		RemoteAPIToken:   "",
+		QbtURL:           "http://127.0.0.1:8080",
+		QbtUser:          "admin",
+		QbtPass:          "",
+		QbtSavePath:      "",
 	}
 }
 
 type Settings struct {
-	SubtitleBurnIn             bool   `json:"subtitleBurnIn"`
-	IgnoreClosedCaptions       bool   `json:"ignoreClosedCaptions"`
-	DefaultTranslationLanguage string `json:"defaultTranslationLanguage"`
+	// InstanceSettings are the ones another instance or the phone can change;
+	// the rest hold keys and addresses, and are set on the machine itself.
+	castapi.InstanceSettings
 
 	// LLMProvider selects which backend to use for AI features.
 	// Supported values: "opencode" (default), "openai-compat".
@@ -59,18 +59,6 @@ type Settings struct {
 	// Only used when LLMProvider == "openai-compat".
 	// For "opencode", the fixed ai.OpenCodeBaseURL is used instead.
 	LLMBaseURL string `json:"llmBaseURL"`
-
-	DefaultQuality   string `json:"defaultQuality"`
-	SubtitleFontSize int    `json:"subtitleFontSize"`
-
-	// SubtitleBold / SubtitleItalic style rendered subtitles.
-	SubtitleBold   bool `json:"subtitleBold"`
-	SubtitleItalic bool `json:"subtitleItalic"`
-
-	MaxOutputWidth          int    `json:"maxOutputWidth"`
-	TranslatePromptTemplate string `json:"translatePromptTemplate"`
-	MaxSubtitleSamples      int    `json:"maxSubtitleSamples"`
-	NoTranscodeCache        bool   `json:"noTranscodeCache"`
 
 	// Library feature settings.
 	LibraryRoot string `json:"libraryRoot"`
@@ -176,11 +164,13 @@ func (s *SettingsStore) save() error {
 	return os.WriteFile(s.filePath, data, 0644)
 }
 
+// Get returns a copy of the current settings.
 func (s *SettingsStore) Get() *Settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	return &s.settings
+	settings := s.settings
+	return &settings
 }
 
 func (s *SettingsStore) Update(settings Settings) error {

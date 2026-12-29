@@ -19,6 +19,7 @@ import {
   RemoteSeasonCancel,
   RemoteTorrents,
   RemoteAddTorrent,
+  RemotePing,
 } from "../../wailsjs/go/main/App";
 import { castapi } from "../../wailsjs/go/models";
 import { useToast } from "vue-toastification";
@@ -62,8 +63,9 @@ export const useLibraryStore = defineStore("library", () => {
   const isPreviewing = ref(false);
   const isOrganizing = ref(false);
 
-  // Sources: "This Mac" plus any discovered remote instances. browseSource is
-  // the source whose library is currently shown; the same tree UI renders all.
+  // Sources: this computer plus any discovered remote instances. browseSource
+  // is the instance the whole app shows and casts from: its library, history,
+  // downloads and cast targets.
   const sources = ref<Source[]>([LOCAL_SOURCE]);
   const browseSource = ref<Source>(LOCAL_SOURCE);
   const isDiscoveringSources = ref(false);
@@ -122,12 +124,18 @@ export const useLibraryStore = defineStore("library", () => {
         base: i.url,
         token: "",
       }));
-      sources.value = [LOCAL_SOURCE, ...remotes];
-      // If the current browse source vanished, fall back to local.
+      // One missed answer must not drop the instance in use.
+      const current = browseSource.value;
       if (
-        browseSource.value.kind === "remote" &&
-        !remotes.find((r) => r.base === browseSource.value.base)
+        current.kind === "remote" &&
+        !remotes.some((r) => r.base === current.base)
       ) {
+        if (await RemotePing(current.base, current.token).catch(() => false)) {
+          remotes.push(current);
+        }
+      }
+      sources.value = [LOCAL_SOURCE, ...remotes];
+      if (!sources.value.some((s) => s.base === browseSource.value.base)) {
         await selectSource(LOCAL_SOURCE);
       }
     } catch (err: any) {

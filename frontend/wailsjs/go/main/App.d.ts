@@ -21,6 +21,8 @@ export function ClearHistory():Promise<void>;
 
 export function DeleteAllVideoCache():Promise<void>;
 
+export function DeleteFilm(arg1:string):Promise<void>;
+
 export function DeleteTranscodedCache():Promise<void>;
 
 export function DiscoverCastInstances():Promise<Array<castapi.CastInstance>>;
@@ -29,11 +31,11 @@ export function DiscoverDevices():Promise<Array<main.Device>>;
 
 export function Download(arg1:string,arg2:string,arg3:number):Promise<castapi.DownloadStatus>;
 
-export function Downloads():Promise<Array<castapi.PageDownload>>;
-
 export function Export():Promise<main.AppExports>;
 
 export function ExportEmbeddedSubtitles(arg1:string):Promise<void>;
+
+export function Films():Promise<Array<castapi.Film>>;
 
 export function GenerateTranslationPrompt(arg1:string,arg2:string):Promise<string>;
 
@@ -77,6 +79,8 @@ export function PreviewOrganize(arg1:castapi.LibraryScanResult):Promise<Array<ca
 
 export function ProcessPastedTranslation(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
 
+export function Recast():Promise<castapi.PlaybackState>;
+
 export function RemoteAddTorrent(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function RemoteCacheStats(arg1:string,arg2:string):Promise<castapi.CacheStats>;
@@ -87,11 +91,15 @@ export function RemoteClearCache(arg1:string,arg2:string,arg3:string):Promise<ca
 
 export function RemoteControl(arg1:string,arg2:string,arg3:string,arg4:number):Promise<castapi.PlaybackState>;
 
+export function RemoteDeleteFilm(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function RemoteDevices(arg1:string,arg2:string):Promise<Array<castapi.RemoteDevice>>;
 
 export function RemoteDownload(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<castapi.DownloadStatus>;
 
-export function RemoteDownloads(arg1:string,arg2:string):Promise<Array<castapi.PageDownload>>;
+export function RemoteExportSubtitles(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function RemoteFilms(arg1:string,arg2:string):Promise<Array<castapi.Film>>;
 
 export function RemoteHistory(arg1:string,arg2:string):Promise<Array<castapi.HistoryItem>>;
 
@@ -117,7 +125,15 @@ export function RemoteSeasonCancel(arg1:string,arg2:string):Promise<void>;
 
 export function RemoteSeasonStatus(arg1:string,arg2:string):Promise<castapi.SeasonTranslateProgress>;
 
+export function RemoteSendSubtitleFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
+
+export function RemoteSendTranslation(arg1:string,arg2:string,arg3:castapi.TranslationAnswer):Promise<Array<string>>;
+
 export function RemoteSetDownload(arg1:string,arg2:string,arg3:castapi.DownloadRequest):Promise<castapi.DownloadStatus>;
+
+export function RemoteSetFilmDownload(arg1:string,arg2:string,arg3:castapi.FilmDownloadRequest):Promise<void>;
+
+export function RemoteSettings(arg1:string,arg2:string):Promise<castapi.InstanceSettings>;
 
 export function RemoteState(arg1:string,arg2:string):Promise<castapi.PlaybackState>;
 
@@ -125,11 +141,17 @@ export function RemoteTorrents(arg1:string,arg2:string):Promise<Array<castapi.To
 
 export function RemoteTrackInfo(arg1:string,arg2:string,arg3:string):Promise<castapi.TrackDisplayInfo>;
 
+export function RemoteTranslateCancel(arg1:string,arg2:string):Promise<void>;
+
 export function RemoteTranslateFile(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
 export function RemoteTranslateSeason(arg1:string,arg2:string,arg3:string,arg4:string,arg5:Array<string>,arg6:string):Promise<void>;
 
-export function RemoteTranslateStatus(arg1:string,arg2:string):Promise<main.translateStatus>;
+export function RemoteTranslateStatus(arg1:string,arg2:string):Promise<castapi.TranslateStatus>;
+
+export function RemoteTranslationPrompt(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
+
+export function RemoteUpdateSettings(arg1:string,arg2:string,arg3:castapi.InstanceSettings):Promise<void>;
 
 export function RemoteUpdateSubtitle(arg1:string,arg2:string,arg3:options.SubtitleCastOptions):Promise<void>;
 
@@ -142,6 +164,8 @@ export function ScanLibrary(arg1:string):Promise<castapi.LibraryScanResult>;
 export function SeekTo(arg1:number):Promise<void>;
 
 export function SetDownload(arg1:castapi.DownloadRequest):Promise<castapi.DownloadStatus>;
+
+export function SetFilmDownload(arg1:castapi.FilmDownloadRequest):Promise<void>;
 
 export function SetMuted(arg1:boolean):Promise<void>;
 

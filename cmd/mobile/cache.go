@@ -17,7 +17,16 @@ type cacheView struct {
 	content fyne.CanvasObject
 	total   *widget.Label
 	parts   *widget.Label
+	unused  *widget.Select
+	// settings are the instance's, as last read.
+	settings *castapi.InstanceSettings
 }
+
+// Choices of how long a film stays unused before the instance deletes it.
+var (
+	unusedLabels = []string{"Off", "After 7 days", "After 14 days", "After 30 days"}
+	unusedDays   = []int{0, 7, 14, 30}
+)
 
 func newCacheView(s *session) *cacheView {
 	v := &cacheView{s: s}
@@ -38,11 +47,14 @@ func newCacheView(s *session) *cacheView {
 		clear("All video", castapi.CacheVideo, "every video segment, downloads included", widget.MediumImportance),
 		clear("Everything", castapi.CacheAll, "the whole cache, page extractions included", widget.DangerImportance),
 	)
-	v.content = card(container.NewVBox(v.total, v.parts, buttons))
+	v.unused = widget.NewSelect(unusedLabels, nil)
+	v.unused.Disable()
+	unused := container.NewBorder(nil, nil, widget.NewLabel("Delete unused films"), nil, v.unused)
+	v.content = card(container.NewVBox(v.total, v.parts, buttons, unused))
 	return v
 }
 
-// load reads the cache sizes.
+// load reads the cache sizes and the setting that deletes unused films.
 func (v *cacheView) load() {
 	go func() {
 		st, err := v.s.client.CacheStats()
@@ -52,6 +64,44 @@ func (v *cacheView) load() {
 				return
 			}
 			v.show(st)
+		})
+	}()
+	go func() {
+		settings, err := v.s.client.Settings()
+		fyne.Do(func() {
+			if err == nil {
+				v.showSettings(settings)
+			}
+		})
+	}()
+}
+
+func (v *cacheView) showSettings(settings *castapi.InstanceSettings) {
+	v.settings = settings
+	v.unused.OnChanged = nil
+	v.unused.ClearSelected()
+	for i, days := range unusedDays {
+		if days == settings.DeleteUnusedDays {
+			v.unused.SetSelectedIndex(i)
+		}
+	}
+	v.unused.OnChanged = func(string) { v.setUnused(unusedDays[v.unused.SelectedIndex()]) }
+	v.unused.Enable()
+}
+
+func (v *cacheView) setUnused(days int) {
+	before, changed := v.settings, *v.settings
+	changed.DeleteUnusedDays = days
+	v.unused.Disable()
+	go func() {
+		err := v.s.client.UpdateSettings(changed)
+		fyne.Do(func() {
+			if err != nil {
+				v.s.ui.fail(err)
+				v.showSettings(before)
+				return
+			}
+			v.showSettings(&changed)
 		})
 	}()
 }

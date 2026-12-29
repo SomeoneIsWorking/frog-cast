@@ -79,8 +79,10 @@ outside the sheet or Back closes it.
   cast reads as stopped). Opens here when something is already playing.
   Render it against an instance with
   `go test ./cmd/mobile -run RenderPlaying -args -shots DIR -base URL -page PAGE`.
-- **Downloads**: the instance's torrents (add a magnet link) and its web page
-  track downloads, with progress; a page track can be stopped or resumed.
+- **Downloads**: the instance's torrents (add a magnet link) and every film
+  downloaded to it, whole or in part, with size and progress. Tap a film to
+  cast, continue, stop or delete it.
 - **Manage**: the instance's media cache size, clearing transcoded
-  segments, all video or everything (each confirmed); rescan, identify shows on TMDB, organize files (with a preview),
+  segments, all video or everything (each confirmed), and after how long an
+  unused film is deleted (off by default); rescan, identify shows on TMDB, organize files (with a preview),
   and translate a season's subtitles with progress and cancel.

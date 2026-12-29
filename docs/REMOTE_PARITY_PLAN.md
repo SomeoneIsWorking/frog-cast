@@ -208,13 +208,11 @@ As built:
   into `ErrNeedsExtraction`.
 - Expired links are caught before casting. `castWithStyle` (via `readyPage`)
   probes the first segment not yet on disk of the video and audio tracks the
-  cast will play (`RemoteManager.DropIfStale`); when it doesn't load, the
-  page's cache folder is dropped and the controller extracts again
-  (`TestPlayURLWithExpiredStreamNeedsExtraction`). A fully downloaded page
-  still plays offline. `RemoteOpenPage` checks the controller's own
-  cache the same way before sending it, and `Seed` drops a page's cached
-  track playlists when the resent links differ
-  (`TestSeedWithNewLinksDropsCachedTrackPlaylists`).
+  cast will play (`RemoteManager.CheckLinks`); when it doesn't load, the page
+  is extracted again, here or by the controller. What was downloaded stays: a
+  whole film plays without its links, and a partial one keeps its segments
+  when the new playlist has the same tracks and segment lengths
+  (`pkg/remote/retired.go`, `TestExpiredLinksKeepTheDownloadedFilm`).
 - Not yet checked: CDNs that bind tokens to the extracting client's IP or
   cookies (needs real sites; see the manual checks).
 
@@ -236,31 +234,37 @@ panel does for a local cast.
   taller re-encodes), audio, subtitles and quality, each track with a
   download bar and button.
 
-## Phase 9: history, cache and downloads of the casting instance
+## Phase 9: one instance picker for the whole desktop app
 
-- `/history` (GET; DELETE `?path=` removes one, no path clears), `/cache`
-  (GET sizes; POST `{clear: transcoded|video|all}`) and `/downloads` (every
-  web page track in the instance's download list). History items carry
-  their cast options, so casting one again restores its tracks.
-- Clearing all cache stops downloads first, like the other two clears.
-- Desktop: `services/instance.ts` is the one way to an instance's history,
-  cache and downloads, this machine's by binding or a remote's by
-  `Remote*`. History and the Downloads panel follow the browsed source;
-  Cache management in Settings has its own instance picker. A remote
-  history entry is cast from that remote: a page through `RemoteOpenPage`
-  (the remote's extraction, else one made here), a file through the
-  episode path.
-- Phone: Library › History, the Downloads tab (torrents and page tracks)
-  and a cache card on Manage. The phone's own recent-pages list is gone;
-  the instance's history replaces it.
+- The picker in the header (`InstanceBar.vue`, `library.browseSource`) decides
+  which instance the app shows and casts from: its targets, files, history,
+  library, web page box and Downloads. `services/instance.ts` is the one way
+  to it, by binding for this computer or by `Remote*` for another. An
+  instance found casting at startup is chosen.
+- A web page is opened and cast through the chosen instance whether or not it
+  is casting already. `App.withExtraction` answers its `ErrNeedsExtraction`:
+  the page is extracted here, sent, and the request made again
+  (`TestAPageIsCastThroughAnInstanceThatCannotExtractIt`).
+- `/history` (GET; DELETE `?path=` removes one, no path clears) and `/cache`
+  (GET sizes; POST `{clear: transcoded|video|all}`). History items carry their
+  cast options, so casting one again restores its tracks.
+- `/films` (GET; DELETE `?url=`) and `/films/download` (POST `{url, start}`):
+  every film on the instance's disk, read from the film folders
+  (`pkg/remote/films.go`), with its size, state and last use. The film being
+  cast is not deleted: 409.
+- `/settings` reads and changes `castapi.InstanceSettings`; a POST changes only
+  the fields it names. Settings has its own instance picker.
+- `/translate/prompt`, `/translate/answer`, `/translate/cancel`,
+  `/subtitles/export` and `/subtitles/file` (a subtitle file of the
+  controller's) for a file on the instance.
+- Phone: Library › History, films in the Downloads tab, and the media cache
+  with the unused-film setting on Manage.
 
-## Parity left
+## Kept to the instance's own window
 
-What the desktop does that a controller still can't do on another instance:
-
-- Settings beyond the subtitle style, quality and language `/settings` has.
-- Single-file subtitle tools: export embedded subtitles, the translation
-  prompt and pasted translations.
+The LLM provider and its keys, the TMDB key, the remote API's port and token,
+and the library folder are not in `/settings`: whoever reaches the API could
+read a key or send it elsewhere.
 
 ## Testing
 

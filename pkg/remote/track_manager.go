@@ -2,16 +2,23 @@ package remote
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
-	"net/url"
-	"os"
-	"path/filepath"
-	"sync"
 	"frog-cast/pkg/filehelper"
 	"frog-cast/pkg/hls"
 	"frog-cast/pkg/mix"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
 
 	"github.com/pkg/errors"
+)
+
+var (
+	errCleared   = stderrors.New("the downloaded segments were deleted meanwhile")
+	errDiscarded = stderrors.New("the film was deleted")
 )
 
 type TrackManager struct {
@@ -31,8 +38,14 @@ type TrackManager struct {
 	initMu   sync.Mutex
 	initData []byte
 
-	// fetchMu guards fetching, the read-ahead window and DownloadedSegments.
-	fetchMu      sync.Mutex
+	// fetchMu guards fetching, the read-ahead window, DownloadedSegments,
+	// DownloadStatus, cancelDownload, cleared and discarded.
+	fetchMu sync.Mutex
+	// cleared counts the times the stored segments were deleted: a segment
+	// requested before the last one is not stored.
+	cleared int
+	// discarded: the film was deleted, so nothing is stored any more.
+	discarded    bool
 	fetching     map[int]*segmentFetch
 	aheadFrom    int
 	aheadRunning bool
@@ -44,52 +57,58 @@ type DownloadStatusQeuryResponse struct {
 }
 
 func (this *TrackManager) StopDownload() error {
-	if this.cancelDownload != nil {
-		this.cancelDownload()
-		this.cancelDownload = nil
+	this.fetchMu.Lock()
+	if this.DownloadStatus == "INPROGRESS" {
+		this.DownloadStatus = "STOPPED"
 	}
-	this.DownloadStatus = "STOPPED"
+	this.cancelLocked()
+	this.fetchMu.Unlock()
 	this.statusUpdate()
 	return nil
 }
 
+// cancelLocked ends a running download. Called with fetchMu held.
+func (this *TrackManager) cancelLocked() {
+	if this.cancelDownload != nil {
+		this.cancelDownload()
+		this.cancelDownload = nil
+	}
+}
+
 func (this *TrackManager) StartDownload() error {
+	this.fetchMu.Lock()
+	if this.discarded {
+		this.fetchMu.Unlock()
+		return errDiscarded
+	}
 	if this.DownloadStatus == "INPROGRESS" {
+		this.fetchMu.Unlock()
 		return nil
 	}
-
 	ctx, cancel := context.WithCancel(context.Background())
 	this.cancelDownload = cancel
 	this.DownloadStatus = "INPROGRESS"
+	this.fetchMu.Unlock()
 	this.statusUpdate()
 
 	go func() {
 		defer cancel()
+		status := "COMPLETED"
 		for i := range this.Manifest.Segments {
-			select {
-			case <-ctx.Done():
+			if ctx.Err() != nil {
 				return
-			default:
-				if this.DownloadedSegments[i] {
-					continue
-				}
-
-				_, err := this.GetSegment(ctx, i)
-				if err != nil {
-					// Check if it was canceled
-					select {
-					case <-ctx.Done():
-						return
-					default:
-						// Log error but continue or stop? Let's stop for now on real errors
-						this.DownloadStatus = "ERROR"
-						this.statusUpdate()
-						return
-					}
-				}
+			}
+			if _, err := this.GetSegment(ctx, i); err != nil {
+				status = "ERROR"
+				break
 			}
 		}
-		this.DownloadStatus = "COMPLETED"
+		this.fetchMu.Lock()
+		// A stopped or cleared download no longer owns the status.
+		if ctx.Err() == nil {
+			this.DownloadStatus = status
+		}
+		this.fetchMu.Unlock()
 		this.statusUpdate()
 	}()
 
@@ -97,27 +116,52 @@ func (this *TrackManager) StartDownload() error {
 }
 
 func (this *TrackManager) GetDownloadStatus() *DownloadStatusQeuryResponse {
+	this.fetchMu.Lock()
+	defer this.fetchMu.Unlock()
 	return &DownloadStatusQeuryResponse{
 		Status:   this.DownloadStatus,
-		Segments: this.DownloadedSegments,
+		Segments: slices.Clone(this.DownloadedSegments),
 	}
 }
 
+// StopAndClear deletes the track's segments and keeps its playlist.
 func (this *TrackManager) StopAndClear() error {
-	this.StopDownload()
-	err := os.RemoveAll(this.Folder)
-	if err != nil {
-		return errors.Wrapf(err, "failed to remove folder: %s", this.Folder)
-	}
-	err = os.MkdirAll(this.Folder, 0755)
-	if err != nil {
-		return errors.Wrapf(err, "failed to recreate folder: %s", this.Folder)
-	}
+	this.fetchMu.Lock()
+	err := this.clearLocked()
+	this.fetchMu.Unlock()
+	this.statusUpdate()
+	return err
+}
 
+func (this *TrackManager) clearLocked() error {
+	this.cancelLocked()
+	this.cleared++
 	this.DownloadedSegments = make([]bool, len(this.Manifest.Segments))
 	this.DownloadStatus = "IDLE"
-	this.statusUpdate()
-	return nil
+	return deleteSegments(this.Folder)
+}
+
+// discard ends the track for good: its film is being deleted.
+func (this *TrackManager) discard() {
+	this.fetchMu.Lock()
+	this.cancelLocked()
+	this.discarded = true
+	this.fetchMu.Unlock()
+}
+
+// deleteSegments empties a track's folder but for its playlists.
+func deleteSegments(folder string) error {
+	files, err := filepath.Glob(filepath.Join(folder, "segment_*"))
+	if err != nil {
+		return err
+	}
+	var failed []error
+	for _, file := range files {
+		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+			failed = append(failed, err)
+		}
+	}
+	return stderrors.Join(failed...)
 }
 
 func (this *TrackManager) GetDuration() float64 {
@@ -235,7 +279,7 @@ func (this *TrackManager) getInitSegment(ctx context.Context) ([]byte, error) {
 
 // probe checks that the first segment not yet on disk still downloads.
 func (this *TrackManager) probe(ctx context.Context) error {
-	for i, done := range this.DownloadedSegments {
+	for i, done := range this.GetDownloadStatus().Segments {
 		if done {
 			continue
 		}
