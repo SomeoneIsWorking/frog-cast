@@ -1,7 +1,7 @@
 ---
 id: 0019
 title: Pair a device once before it may control an instance
-status: in-progress
+status: done
 created: 2026-12-30
 ---
 
@@ -20,4 +20,5 @@ pairing was considered the same day and dropped by the user as excessive.
 
 Built 2026-12-30: `docs/REMOTE_PARITY_PLAN.md`, Pairing. Seen with two instances on one machine (the notification
 answered on a message bus of its own) and in the desktop's dialog. The user's phone is paired and gets the history with
-its key. Left: the Mac, asked for through its session.
+its key. The Mac is paired too, from its terminal
+(`frog-cast pair --with`). Neither app has been seen on its own screen since.
