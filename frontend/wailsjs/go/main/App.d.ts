@@ -93,6 +93,8 @@ export function RemoteControl(arg1:string,arg2:string,arg3:string,arg4:number):P
 
 export function RemoteDeleteFilm(arg1:string,arg2:string,arg3:string):Promise<void>;
 
+export function RemoteDeleteTorrent(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<void>;
+
 export function RemoteDevices(arg1:string,arg2:string):Promise<Array<castapi.RemoteDevice>>;
 
 export function RemoteDownload(arg1:string,arg2:string,arg3:string,arg4:string,arg5:number):Promise<castapi.DownloadStatus>;

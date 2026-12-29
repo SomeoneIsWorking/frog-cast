@@ -833,10 +833,16 @@ func (h *HTTPServer) handleTorrentAdd(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "savePath": savePath})
 }
 
-// handleTorrents lists the current qBittorrent torrents with progress.
+// handleTorrents lists the qBittorrent torrents with progress, or deletes one.
+// GET /torrents; DELETE /torrents?hash=...&files=true (files too)
 func (h *HTTPServer) handleTorrents(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodDelete {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "method not allowed"})
+		return
+	}
+	hash, files := r.URL.Query().Get("hash"), r.URL.Query().Get("files") == "true"
+	if r.Method == http.MethodDelete && !torrentHash.MatchString(hash) {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "hash must be one torrent's"})
 		return
 	}
 	client, err := h.qbtClientForSettings()
@@ -850,7 +856,25 @@ func (h *HTTPServer) handleTorrents(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": torrents})
+	if r.Method == http.MethodGet {
+		writeJSON(w, http.StatusOK, map[string]any{"items": torrents})
+		return
+	}
+	if files {
+		playing := h.app.castingPath()
+		for _, t := range torrents {
+			if strings.EqualFold(t.Hash, hash) && holds(t, playing) {
+				writeJSON(w, http.StatusConflict, errorResponse{Error: "a file of the torrent is being cast; stop the cast first"})
+				return
+			}
+		}
+	}
+	if err := client.Delete(hash, files); err != nil {
+		logger.Error("Remote API: delete torrent failed", "error", err)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, castapi.OKResponse{OK: true})
 }
 
 // ----------------------------------------------------------------------------

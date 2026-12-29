@@ -82,6 +82,10 @@ func (a *App) RemoteTorrents(base, token string) ([]TorrentStatus, error) {
 	return castapi.New(base, token).Torrents()
 }
 
+func (a *App) RemoteDeleteTorrent(base, token, hash string, files bool) error {
+	return castapi.New(base, token).DeleteTorrent(hash, files)
+}
+
 func (a *App) RemoteLibraryTree(base, token string) (*LibraryScanResult, error) {
 	return castapi.New(base, token).LibraryTree()
 }

@@ -178,6 +178,10 @@ export function RemoteDeleteFilm(arg1, arg2, arg3) {
   return window['go']['main']['App']['RemoteDeleteFilm'](arg1, arg2, arg3);
 }
 
+export function RemoteDeleteTorrent(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['RemoteDeleteTorrent'](arg1, arg2, arg3, arg4);
+}
+
 export function RemoteDevices(arg1, arg2) {
   return window['go']['main']['App']['RemoteDevices'](arg1, arg2);
 }

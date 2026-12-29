@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { X, AlertTriangle, Loader2 } from "lucide-vue-next";
 
 interface Props {
@@ -6,6 +7,7 @@ interface Props {
   message: string;
   confirmText?: string;
   cancelText?: string;
+  alternativeText?: string;
   variant?: "danger" | "warning" | "info";
   loading?: boolean;
 }
@@ -22,6 +24,7 @@ const showModal = defineModel<boolean>();
 
 const emit = defineEmits<{
   confirm: [];
+  alternative: [];
   cancel: [];
 }>();
 
@@ -55,7 +58,7 @@ const getVariantClasses = () => {
   }
 };
 
-const variantClasses = getVariantClasses();
+const variantClasses = computed(getVariantClasses);
 </script>
 
 <template>
@@ -93,6 +96,14 @@ const variantClasses = getVariantClasses();
           class="btn-secondary"
         >
           {{ cancelText }}
+        </button>
+        <button
+          v-if="alternativeText"
+          @click="emit('alternative')"
+          :disabled="loading"
+          class="btn-secondary"
+        >
+          {{ alternativeText }}
         </button>
         <button
           @click="handleConfirm"

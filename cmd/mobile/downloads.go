@@ -76,9 +76,11 @@ func newDownloadsView(s *session) *downloadsView {
 	)
 	v.list.OnSelected = func(i widget.ListItemID) {
 		v.list.Unselect(i)
-		if i >= len(v.torrents) {
-			v.openFilm(v.films[i-len(v.torrents)])
+		if i < len(v.torrents) {
+			v.openTorrent(v.torrents[i])
+			return
 		}
+		v.openFilm(v.films[i-len(v.torrents)])
 	}
 	v.empty = emptyState(theme.DownloadIcon(), "No downloads",
 		"Paste a magnet link above, or download a film from a web page's Cast options.")
@@ -113,6 +115,20 @@ func (v *downloadsView) showTorrent(r *downloadRow, t castapi.TorrentStatus) {
 	r.bar.SetValue(t.Progress)
 	r.detail.SetText(fmt.Sprintf("Torrent · %s · %s · %s", t.State, fmtSpeed(t.DlSpeed), fmtEta(t.Eta)))
 	r.action.Hide()
+}
+
+// openTorrent offers to remove a torrent, with its files or without.
+func (v *downloadsView) openTorrent(t castapi.TorrentStatus) {
+	remove := func(files bool) func() {
+		return func() {
+			v.run(func() error { return v.s.client.DeleteTorrent(t.Hash, files) })
+		}
+	}
+	v.s.ui.showSheet("Delete "+t.Name+"?", caption("This removes the torrent from "+v.s.name+". Its files can stay or be deleted too."),
+		sheetAction{label: "Cancel", importance: widget.LowImportance},
+		sheetAction{label: "Keep files", tapped: remove(false)},
+		sheetAction{label: "Delete files", importance: widget.DangerImportance, tapped: remove(true)},
+	)
 }
 
 func (v *downloadsView) showFilm(r *downloadRow, f castapi.Film) {

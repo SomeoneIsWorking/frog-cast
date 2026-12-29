@@ -174,6 +174,8 @@ const selectDevice = (device?: Device) => {
       :cancel-text="confirmOptions.cancelText"
       :variant="confirmOptions.variant"
       :loading="isConfirmLoading"
+      :alternative-text="confirmOptions.alternative?.text"
+      @alternative="(confirmOptions as any)._handleAlternative?.()"
       @confirm="(confirmOptions as any)._handleConfirm?.()"
       @cancel="(confirmOptions as any)._handleCancel?.()"
     />

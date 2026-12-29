@@ -30,10 +30,17 @@
             class="mb-3 bg-gray-100 dark:bg-slate-900/60 rounded-lg p-2"
           >
             <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="text-sm truncate">{{ t.name }}</span>
+              <span class="text-sm truncate flex-1" :title="t.name">{{ t.name }}</span>
               <span class="text-xs text-gray-500 whitespace-nowrap">
                 {{ (t.progress * 100).toFixed(1) }}%
               </span>
+              <button
+                @click="removeTorrent(t)"
+                class="text-red-500 hover:text-red-400 shrink-0"
+                title="Delete"
+              >
+                <Trash2 class="w-4 h-4" />
+              </button>
             </div>
             <div class="h-1.5 rounded-full bg-gray-300 dark:bg-slate-700 overflow-hidden">
               <div
@@ -231,6 +238,22 @@ const stateLabel = (film: castapi.Film) => {
       ERROR: `failed at ${percent}`,
     }[film.status] ?? `partly downloaded, ${percent}`;
   return film.casting ? `${state} • being cast` : state;
+};
+
+const removeTorrent = (t: castapi.TorrentStatus) => {
+  const s = source.value;
+  return confirm({
+    title: "Delete Torrent",
+    message: `Remove ${t.name} from ${s.name}? Its files can stay or be deleted too.`,
+    confirmText: "Delete Files Too",
+    alternative: {
+      text: "Keep Files",
+      onConfirm: () => libraryStore.deleteTorrent(s, t.hash, false),
+    },
+    cancelText: "Cancel",
+    variant: "danger",
+    onConfirm: () => libraryStore.deleteTorrent(s, t.hash, true),
+  });
 };
 
 const torrents = computed(() => libraryStore.torrents);

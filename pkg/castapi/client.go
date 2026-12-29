@@ -192,6 +192,13 @@ func (c *Client) Torrents() ([]TorrentStatus, error) {
 	return resp.Items, nil
 }
 
+// DeleteTorrent removes one torrent from the instance's qBittorrent, with its
+// files or without.
+func (c *Client) DeleteTorrent(hash string, files bool) error {
+	q := url.Values{"hash": {hash}, "files": {strconv.FormatBool(files)}}
+	return c.do(http.MethodDelete, "/torrents?"+q.Encode(), nil, nil)
+}
+
 func (c *Client) LibraryTree() (*LibraryScanResult, error) {
 	var result LibraryScanResult
 	if err := c.do(http.MethodGet, "/library/tree", nil, &result); err != nil {

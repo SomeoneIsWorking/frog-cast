@@ -19,6 +19,7 @@ import {
   RemoteSeasonCancel,
   RemoteTorrents,
   RemoteAddTorrent,
+  RemoteDeleteTorrent,
   RemotePing,
 } from "../../wailsjs/go/main/App";
 import { castapi } from "../../wailsjs/go/models";
@@ -217,6 +218,10 @@ export const useLibraryStore = defineStore("library", () => {
     } finally {
       magnetBusy.value = false;
     }
+  }
+  async function deleteTorrent(source: Source, hash: string, files: boolean) {
+    await RemoteDeleteTorrent(source.base, source.token, hash, files);
+    await refreshTorrents();
   }
   // torrentForPath finds the in-progress torrent that owns a library episode
   // path, so the tree can show per-episode download progress.
@@ -455,6 +460,7 @@ export const useLibraryStore = defineStore("library", () => {
     magnetBusy,
     sendMagnet,
     refreshTorrents,
+    deleteTorrent,
     torrentForPath,
     pickAndScan,
     scan,

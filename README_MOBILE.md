@@ -81,7 +81,8 @@ outside the sheet or Back closes it.
   `go test ./cmd/mobile -run RenderPlaying -args -shots DIR -base URL -page PAGE`.
 - **Downloads**: the instance's torrents (add a magnet link) and every film
   downloaded to it, whole or in part, with size and progress. Tap a film to
-  cast, continue, stop or delete it.
+  cast, continue, stop or delete it, or a torrent to remove it with or without
+  its files.
 - **Manage**: the instance's media cache size, clearing transcoded
   segments, all video or everything (each confirmed), and after how long an
   unused film is deleted (off by default); rescan, identify shows on TMDB, organize files (with a preview),

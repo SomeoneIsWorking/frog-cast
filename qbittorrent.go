@@ -2,7 +2,7 @@ package main
 
 // Minimal qBittorrent Web API (v2) client used by the remote API's /torrent/*
 // endpoints. It supports just what frog-cast needs: log in, add a magnet link,
-// and list torrents with their download progress.
+// list torrents with their download progress, and delete one.
 //
 // The client keeps a session cookie (SID) and transparently re-authenticates
 // when qBittorrent rejects a request with 403 Forbidden (expired session).
@@ -15,12 +15,18 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"frog-cast/pkg/castapi"
 )
+
+// torrentHash is one torrent; qBittorrent also takes lists and "all".
+var torrentHash = regexp.MustCompile(`^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`)
 
 // TorrentStatus is the subset of a qBittorrent torrent we expose to clients.
 type TorrentStatus = castapi.TorrentStatus
@@ -210,4 +216,34 @@ func (c *qbtClient) Torrents() ([]TorrentStatus, error) {
 		raw = []TorrentStatus{}
 	}
 	return raw, nil
+}
+
+// Delete removes one torrent, with its files or without.
+func (c *qbtClient) Delete(hash string, files bool) error {
+	form := url.Values{"hashes": {hash}, "deleteFiles": {strconv.FormatBool(files)}}
+	resp, err := c.do(func() (*http.Request, error) {
+		req, err := http.NewRequest(http.MethodPost, c.baseURL+"/api/v2/torrents/delete", strings.NewReader(form.Encode()))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return req, nil
+	})
+	if err != nil {
+		return fmt.Errorf("qBittorrent delete torrent: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("qBittorrent delete torrent failed: status %s", resp.Status)
+	}
+	return nil
+}
+
+// holds reports whether a file is among a torrent's downloaded files.
+func holds(t TorrentStatus, path string) bool {
+	if t.ContentPath == "" || !filepath.IsAbs(path) {
+		return false
+	}
+	rel, err := filepath.Rel(t.ContentPath, path)
+	return err == nil && filepath.IsLocal(rel)
 }

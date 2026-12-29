@@ -79,10 +79,18 @@ func (a *App) DeleteFilm(pageURL string) error {
 
 // isCasting reports whether a cache folder is of the media being cast.
 func (a *App) isCasting(folder string) bool {
+	path := a.castingPath()
+	return path != "" && folders.Video(path) == folder
+}
+
+// castingPath is the file or page being cast, "" when none is.
+func (a *App) castingPath() string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.playbackState.Status != "STOPPED" && a.playbackState.MediaPath != "" &&
-		folders.Video(a.playbackState.MediaPath) == folder
+	if a.playbackState.Status == "STOPPED" {
+		return ""
+	}
+	return a.playbackState.MediaPath
 }
 
 // markFilmUsed restarts the time a film is kept unused.

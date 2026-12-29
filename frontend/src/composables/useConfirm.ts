@@ -7,6 +7,8 @@ interface ConfirmOptions {
   cancelText?: string;
   variant?: "danger" | "warning" | "info";
   onConfirm: () => Promise<void> | void;
+  // Another way to go ahead, beside the main one.
+  alternative?: { text: string; onConfirm: () => Promise<void> | void };
 }
 
 const showConfirmModal = ref(false);
@@ -22,10 +24,10 @@ export function useConfirm() {
       confirmOptions.value = options;
       showConfirmModal.value = true;
 
-      const handleConfirm = async () => {
+      const run = async (action: () => Promise<void> | void) => {
         try {
           isConfirmLoading.value = true;
-          await options.onConfirm();
+          await action();
           showConfirmModal.value = false;
           resolve(true);
         } catch (error) {
@@ -42,7 +44,10 @@ export function useConfirm() {
       };
 
       // Store handlers for component to call
-      (confirmOptions.value as any)._handleConfirm = handleConfirm;
+      (confirmOptions.value as any)._handleConfirm = () =>
+        run(options.onConfirm);
+      (confirmOptions.value as any)._handleAlternative = () =>
+        options.alternative && run(options.alternative.onConfirm);
       (confirmOptions.value as any)._handleCancel = handleCancel;
     });
   };

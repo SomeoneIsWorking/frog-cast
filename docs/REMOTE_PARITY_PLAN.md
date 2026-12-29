@@ -252,6 +252,9 @@ panel does for a local cast.
   every film on the instance's disk, read from the film folders
   (`pkg/remote/films.go`), with its size, state and last use. The film being
   cast is not deleted: 409.
+- `DELETE /torrents?hash=` removes one torrent from the instance's qBittorrent,
+  with `&files=true` its files too, but not one being cast: 409
+  (`TestDeletingATorrent`).
 - `/settings` reads and changes `castapi.InstanceSettings`; a POST changes only
   the fields it names. Settings has its own instance picker.
 - `/translate/prompt`, `/translate/answer`, `/translate/cancel`,
