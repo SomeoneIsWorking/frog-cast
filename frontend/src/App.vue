@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { useCastStore } from "./stores/cast";
+import { EventsOn } from "../wailsjs/runtime/runtime";
 import DeviceDiscovery from "./components/DeviceDiscovery.vue";
 import CastOptions from "./components/CastOptions.vue";
 import FileExplorer from "./components/FileExplorer.vue";
@@ -21,7 +22,45 @@ const libraryStore = useLibraryStore();
 const activeTab = ref<"devices" | "files" | "library" | "options">("devices");
 const showSettings = ref(false);
 const showDownloads = ref(false);
-const { showConfirmModal, confirmOptions, isConfirmLoading } = useConfirm();
+const { confirm, showConfirmModal, confirmOptions, isConfirmLoading } = useConfirm();
+
+// Phones and computers that ask to control this one, answered one by one.
+interface PairAsk {
+  id: string;
+  name: string;
+  addr: string;
+}
+const pairAsks = ref<PairAsk[]>([]);
+const showPairAsk = async () => {
+  const { AnswerPairing } = await import("../wailsjs/go/main/App");
+  const ask = pairAsks.value[0];
+  if (!ask) return;
+  const allowed = await confirm({
+    title: `Allow ${ask.name}?`,
+    message: `${ask.name} (${ask.addr}) asks to cast and control Frog Cast on this computer.`,
+    confirmText: "Allow",
+    cancelText: "Deny",
+    variant: "info",
+    onConfirm: () => AnswerPairing(ask.id, true),
+  });
+  // It may have given up meanwhile; then there is nothing to deny.
+  if (!allowed && pairAsks.value.some((a) => a.id === ask.id)) {
+    await AnswerPairing(ask.id, false);
+  }
+};
+EventsOn("pair:ask", (ask: PairAsk) => {
+  pairAsks.value.push(ask);
+  if (pairAsks.value.length === 1) showPairAsk();
+});
+EventsOn("pair:settled", (id: string) => {
+  const shown = pairAsks.value[0]?.id === id;
+  pairAsks.value = pairAsks.value.filter((a) => a.id !== id);
+  if (!shown) return;
+  if (showConfirmModal.value && !isConfirmLoading.value) {
+    (confirmOptions.value as any)._handleCancel?.();
+  }
+  setTimeout(showPairAsk, 300);
+});
 
 onMounted(async () => {
   store.checkFFmpeg();

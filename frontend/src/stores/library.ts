@@ -21,6 +21,8 @@ import {
   RemoteAddTorrent,
   RemoteDeleteTorrent,
   RemotePing,
+  RemotePaired,
+  RemotePair,
 } from "../../wailsjs/go/main/App";
 import { castapi } from "../../wailsjs/go/models";
 import { useToast } from "vue-toastification";
@@ -123,7 +125,7 @@ export const useLibraryStore = defineStore("library", () => {
         kind: "remote" as const,
         name: i.name,
         base: i.url,
-        token: "",
+        token: i.token,
       }));
       // One missed answer must not drop the instance in use.
       const current = browseSource.value;
@@ -146,7 +148,38 @@ export const useLibraryStore = defineStore("library", () => {
     }
   }
 
+  // The instance that has yet to allow this computer.
+  const pairingWith = ref("");
+
+  // ensurePaired asks an instance to let this computer in, if it doesn't yet.
+  async function ensurePaired(source: Source): Promise<boolean> {
+    if (source.kind === "local") return true;
+    if (pairingWith.value) return false;
+    try {
+      if (await RemotePaired(source.base, source.token)) return true;
+    } catch (err: any) {
+      toast.error(`${source.name} doesn't answer: ${err?.message || err}`);
+      return false;
+    }
+    pairingWith.value = source.base;
+    const waiting = toast.info(`Allow this computer on ${source.name}`, {
+      timeout: false,
+    });
+    try {
+      await RemotePair(source.base, source.token);
+      toast.success(`Paired with ${source.name}`);
+      return true;
+    } catch (err: any) {
+      toast.error(`Not paired with ${source.name}: ${err?.message || err}`);
+      return false;
+    } finally {
+      toast.dismiss(waiting);
+      pairingWith.value = "";
+    }
+  }
+
   async function selectSource(source: Source) {
+    if (!(await ensurePaired(source))) return;
     browseSource.value = source;
     startTorrentPoll();
     await rescan();
@@ -451,6 +484,7 @@ export const useLibraryStore = defineStore("library", () => {
     isOrganizing,
     sources,
     browseSource,
+    pairingWith,
     isDiscoveringSources,
     discoverSources,
     selectSource,

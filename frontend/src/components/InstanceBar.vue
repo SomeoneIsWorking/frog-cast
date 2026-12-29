@@ -27,7 +27,7 @@ const libraryStore = useLibraryStore();
         :is="src.kind === 'remote' ? Radio : Monitor"
         class="w-3.5 h-3.5 inline mr-1 -mt-0.5"
       />
-      {{ src.name }}
+      {{ src.name }}{{ src.base && libraryStore.pairingWith === src.base ? " · waiting to be allowed" : "" }}
     </button>
     <button
       @click="libraryStore.discoverSources()"

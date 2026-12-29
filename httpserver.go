@@ -33,13 +33,9 @@ package main
 // The server is opt-in: it only starts when Settings.RemoteAPIEnabled is true.
 // It binds to 0.0.0.0 so devices on the same LAN can reach it.
 //
-// Authentication: if Settings.RemoteAPIToken is non-empty every request must
-// carry the header  X-Cast-Token: <token>.  Leave the token blank to allow
-// unauthenticated access (suitable for trusted home networks).
-//
-// CORS: the server adds permissive CORS headers.  Native Android apps do not
-// use the browser's CORS mechanism, but this makes the API usable from a web
-// client too.
+// Authentication: every request but GET /ping and POST /pair must carry the key
+// of a paired device in X-Cast-Token (pairing.go). Requests a web page makes
+// are refused, so a site open in a browser on the LAN reaches nothing.
 
 import (
 	"encoding/json"
@@ -84,13 +80,6 @@ type LibraryLister interface {
 // ----------------------------------------------------------------------------
 // Request / response types
 // ----------------------------------------------------------------------------
-
-// pingResponse is returned by GET /ping.
-type pingResponse struct {
-	OK        bool   `json:"ok"`
-	AppName   string `json:"app"`
-	Timestamp string `json:"timestamp"`
-}
 
 // libraryResponse wraps the item list so we can add pagination later.
 type libraryResponse struct {
@@ -205,6 +194,8 @@ func (h *HTTPServer) Start(port int) error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ping", h.handlePing)
+	mux.HandleFunc("/pair", h.handlePair)
+	mux.HandleFunc("/pair/devices", h.handlePairDevices)
 	mux.HandleFunc("/library", h.handleLibrary)
 	mux.HandleFunc("/devices", h.handleDevices)
 	mux.HandleFunc("/state", h.handleState)
@@ -292,7 +283,7 @@ func (h *HTTPServer) Start(port int) error {
 
 	// Advertise over mDNS so the companion app can auto-discover this host.
 	if !h.private {
-		h.startMDNS(strings.TrimSuffix(hostnameOrDefault(), ".local"), port)
+		h.startMDNS(instanceName(), port)
 	}
 
 	return nil
@@ -304,6 +295,11 @@ func hostnameOrDefault() string {
 		return h
 	}
 	return "frog-cast"
+}
+
+// instanceName is this instance's name on the network.
+func instanceName() string {
+	return strings.TrimSuffix(hostnameOrDefault(), ".local")
 }
 
 // startMDNS advertises the remote API over mDNS. On macOS it registers through
@@ -383,26 +379,18 @@ func (h *HTTPServer) IsRunning() bool {
 
 func (h *HTTPServer) withMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// CORS – permissive for LAN use; native Android clients ignore this
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Cast-Token")
-
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
+		if r.Header.Get("Origin") != "" {
+			writeJSON(w, http.StatusForbidden, errorResponse{Error: "not for web pages"})
 			return
 		}
-
-		// Token auth (optional)
-		settings := h.app.settingsStore.Get()
-		if settings.RemoteAPIToken != "" {
-			token := r.Header.Get("X-Cast-Token")
-			if token != settings.RemoteAPIToken {
-				writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "invalid or missing X-Cast-Token"})
+		switch r.URL.Path {
+		case "/ping", "/pair", "/pair/devices": // open, or checked by its handler
+		default:
+			if !h.app.pairing.allows(r.Header.Get("X-Cast-Token")) {
+				writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "pair this device first", NeedsPairing: true})
 				return
 			}
 		}
-
 		next.ServeHTTP(w, r)
 	})
 }
@@ -416,9 +404,11 @@ func (h *HTTPServer) handlePing(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "method not allowed"})
 		return
 	}
-	writeJSON(w, http.StatusOK, pingResponse{
+	writeJSON(w, http.StatusOK, castapi.PingResponse{
 		OK:        true,
 		AppName:   "frog-cast",
+		Name:      instanceName(),
+		Casting:   h.app.castingPath() != "",
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	})
 }

@@ -96,6 +96,17 @@ systemctl --user status frog-cast
 journalctl --user -u frog-cast -f
 ```
 
+Phones and other computers have to be paired before they can do anything but
+find the instance. The first time one connects, the computer asks with a
+notification (the desktop app in its window) whether to allow it. The same from
+a terminal, where the paired devices can also be removed:
+
+```bash
+frog-cast pair                    # who asks, and who is paired
+frog-cast pair --allow ID         # or --deny ID, --remove ID
+frog-cast pair --with HOST:9999   # pair this computer with another instance
+```
+
 A user service runs only while its user is logged in unless lingering is on
 (`loginctl enable-linger $USER`), which starts it at boot. The firewall must
 let in TCP 9999 and 8888 and UDP 5353 (mDNS).

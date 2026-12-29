@@ -263,6 +263,17 @@ panel does for a local cast.
 - Phone: Library › History, films in the Downloads tab, and the media cache
   with the unused-film setting on Manage.
 
+## Pairing
+
+- `pairing.go` owns which devices may control the instance (`paired.json` in the
+  config folder, key hashes only). `POST /pair` asks and is repeated until it
+  answers allowed or denied; `/pair/devices` is the terminal's (`paircommand.go`),
+  open only to this machine's own key. Everything else but `/ping` needs a paired
+  key in `X-Cast-Token`, and anything a web page sends is refused.
+- A device derives a key per instance from one secret (`castapi.DeviceKey`):
+  `device.key` in the desktop's config folder, a preference on the phone.
+- `TestADeviceControlsNothingUntilAllowed`.
+
 ## Kept to the instance's own window
 
 The LLM provider and its keys, the TMDB key, the remote API's port and token,

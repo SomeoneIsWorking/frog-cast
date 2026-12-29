@@ -30,7 +30,6 @@ func getDefaultSettings() Settings {
 		LLMBaseURL:       "",
 		RemoteAPIEnabled: false,
 		RemoteAPIPort:    9999,
-		RemoteAPIToken:   "",
 		QbtURL:           "http://127.0.0.1:8080",
 		QbtUser:          "admin",
 		QbtPass:          "",
@@ -65,9 +64,8 @@ type Settings struct {
 	TMDBApiKey  string `json:"tmdbApiKey"`
 
 	// Remote API (HTTP server for companion apps, e.g. Android)
-	RemoteAPIEnabled bool   `json:"remoteApiEnabled"`
-	RemoteAPIPort    int    `json:"remoteApiPort"`
-	RemoteAPIToken   string `json:"remoteApiToken"` // empty = no auth required
+	RemoteAPIEnabled bool `json:"remoteApiEnabled"`
+	RemoteAPIPort    int  `json:"remoteApiPort"`
 
 	// qBittorrent integration (used by the instance that owns the library, e.g.
 	// the fedora host). The remote API's /torrent/* endpoints proxy magnet links

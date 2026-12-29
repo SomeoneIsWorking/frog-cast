@@ -14,6 +14,7 @@ import (
 const usage = `Usage:
   frog-cast          open the desktop app
   frog-cast serve    run headless: remote API, media server and casting with no window
+  frog-cast pair     list, allow and remove the devices that control it
   frog-cast --help   show this help
 
 serve listens on the remote API port from the settings file (default 9999)
@@ -37,6 +38,8 @@ func runCommand(args []string, out io.Writer) (handled bool, err error) {
 		return true, nil
 	case "serve":
 		return true, runHeadless(args[1:], out)
+	case "pair":
+		return true, runPair(args[1:], out)
 	}
 	return false, nil
 }

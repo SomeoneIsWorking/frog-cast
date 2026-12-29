@@ -49,8 +49,7 @@ func TestRenderScreens(t *testing.T) {
 	u.showConnect()
 	snap("1-connect")
 
-	client := castapi.New(*base, "")
-	st, err := client.State()
+	client, st, err := u.join(*base, func() { t.Log("allow this test with frog-cast pair on the instance") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +128,7 @@ func TestRenderPlaying(t *testing.T) {
 	w := test.NewWindow(nil)
 	w.Resize(fyne.NewSize(390, 844))
 	u := &ui{fyneApp: a, window: w}
-	client := castapi.New(*base, "")
-	st, err := client.State()
+	client, st, err := u.join(*base, func() { t.Log("allow this test with frog-cast pair on the instance") })
 	if err != nil {
 		t.Fatal(err)
 	}

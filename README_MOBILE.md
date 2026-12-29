@@ -13,7 +13,8 @@ go run ./cmd/mobile
 ```
 
 Render every screen to PNGs against a running instance, without a window
-(read-only calls only):
+(read-only calls only). The test pairs like a phone: allow it on the instance,
+and remove it afterwards with `frog-cast pair`:
 
 ```
 go test ./cmd/mobile -run RenderScreens -args -shots <dir> -base http://<host>:9999
@@ -46,7 +47,8 @@ outside the sheet or Back closes it.
 
 - **Connect**: searches the network on open (one-shot mDNS queries answered by
   unicast, so it works without Android's multicast lock), offers the last
-  instance used, or an address and token. An instance's screens open only once
+  instance used, or an address. The first time, someone at the instance has to
+  press Allow; the phone is then paired for good. An instance's screens open only once
   it answers; otherwise Connect says it doesn't answer (wrong Wi-Fi, instance
   off) or why it refused.
 - **Library**: shows, then seasons, then episodes, from the instance's library

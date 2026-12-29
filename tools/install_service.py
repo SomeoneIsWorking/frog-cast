@@ -88,13 +88,13 @@ def systemctl(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(["systemctl", "--user", *args], check=check, capture_output=not check, text=True)
 
 
-def casting_status(port: int) -> str:
-    """The running instance's playback status, or "" when it does not answer."""
+def is_casting(port: int) -> bool:
+    """Whether the running instance casts something; False when it does not answer."""
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/state", timeout=3) as response:
-            return json.load(response).get("status", "")
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/ping", timeout=3) as response:
+            return json.load(response).get("casting", False)
     except (OSError, ValueError):
-        return ""
+        return False
 
 
 def start(port: int, force_restart: bool) -> None:
@@ -104,9 +104,8 @@ def start(port: int, force_restart: bool) -> None:
         systemctl("start", UNIT_NAME)
         print(f"==> started {UNIT_NAME}")
         return
-    status = casting_status(port)
-    if status in ("PLAYING", "PAUSED", "LOADING") and not force_restart:
-        print(f"==> {UNIT_NAME} is casting ({status}): not restarting it; the new binary runs after "
+    if is_casting(port) and not force_restart:
+        print(f"==> {UNIT_NAME} is casting: not restarting it; the new binary runs after "
               f"`systemctl --user restart {UNIT_NAME}` (or rerun with --force-restart)")
         return
     systemctl("restart", UNIT_NAME)

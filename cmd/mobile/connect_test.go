@@ -34,6 +34,10 @@ func TestReconnectNeedsTheInstanceToAnswer(t *testing.T) {
 	}
 
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ping" {
+			json.NewEncoder(w).Encode(castapi.PingResponse{OK: true, Name: "fedora"})
+			return
+		}
 		if r.URL.Path != "/state" {
 			http.NotFound(w, r)
 			return

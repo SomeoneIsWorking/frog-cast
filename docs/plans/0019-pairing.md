@@ -15,3 +15,8 @@ pairing was considered the same day and dropped by the user as excessive.
   removes one.
 - Pairing replaces the optional token. The media port stays open, since a Chromecast cannot pair.
 - Deleting from the library (issue 0018) comes after this.
+
+## Progress
+
+Built 2026-12-30: `docs/REMOTE_PARITY_PLAN.md`, Pairing. Seen with two instances on one machine (the notification
+answered on a message bus of its own) and in the desktop's dialog. Left: pairing the phone and the Mac.

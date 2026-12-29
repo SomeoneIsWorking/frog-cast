@@ -23,7 +23,29 @@ type RemotePlayOptions = castapi.PlayOptions
 type TrackChange = castapi.TrackChange
 
 func (a *App) DiscoverCastInstances() ([]CastInstance, error) {
-	return castapi.Discover(context.Background())
+	if a.pairing == nil {
+		return nil, errors.New("this computer's pairing key could not be read; see the log")
+	}
+	found, err := castapi.Discover(context.Background())
+	for i := range found {
+		found[i].Token = castapi.DeviceKey(a.pairing.secret, found[i].Name)
+	}
+	return found, err
+}
+
+// RemotePaired reports whether another instance lets this machine in.
+func (a *App) RemotePaired(base, token string) (bool, error) {
+	_, err := castapi.New(base, token).State()
+	if errors.Is(err, castapi.ErrNotPaired) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// RemotePair asks another instance to let this machine in and waits until
+// someone there answers.
+func (a *App) RemotePair(base, token string) error {
+	return castapi.New(base, token).Pair(hostnameOrDefault())
 }
 
 func (a *App) RemotePing(base, token string) (bool, error) {

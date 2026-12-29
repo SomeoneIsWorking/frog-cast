@@ -69,6 +69,8 @@ type App struct {
 	translationCancel context.CancelFunc
 	translationMu     sync.Mutex
 
+	pairing *pairing
+
 	// filmMu keeps a film from being deleted as unused while it is taken up.
 	filmMu sync.Mutex
 }
@@ -135,6 +137,10 @@ func (a *App) serveHeadless(ctx context.Context) error {
 // startServices starts what both modes share; ctx bounds long-running work.
 func (a *App) startServices(ctx context.Context) error {
 	a.ctx = ctx
+	var err error
+	if a.pairing, err = newPairing(a.askToPair); err != nil {
+		return err
+	}
 	// Wire the library scanner in so /library serves real items instead of
 	// the history fallback.
 	a.httpServer.SetLibraryLister(a)
@@ -1073,11 +1079,10 @@ func (a *App) ResetSettings() (*Settings, error) {
 // UpdateSettings updates the settings and applies remote API changes immediately.
 // Overrides the simple delegation to settingsStore so we can start/stop the HTTP
 // server without requiring an app restart.
-func (a *App) ApplyRemoteAPISettings(enabled bool, port int, token string) error {
+func (a *App) ApplyRemoteAPISettings(enabled bool, port int) error {
 	settings := a.settingsStore.Get()
 	settings.RemoteAPIEnabled = enabled
 	settings.RemoteAPIPort = port
-	settings.RemoteAPIToken = token
 	if err := a.settingsStore.Update(*settings); err != nil {
 		return err
 	}

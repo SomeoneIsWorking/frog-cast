@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,13 +68,12 @@ func TestServeHeadlessRunsTheRemoteAPIEvenWhenDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.shutdown(context.Background())
-	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/state", apiPort))
+	c, err := a.pairing.clientOf(fmt.Sprintf("http://127.0.0.1:%d", apiPort))
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("/state = %d", resp.StatusCode)
+	if _, err := c.State(); !errors.Is(err, castapi.ErrNotPaired) {
+		t.Fatalf("/state for a stranger: %v", err)
 	}
 	if _, err := a.OpenFileDialog("", nil); !errors.Is(err, errNoWindow) {
 		t.Fatalf("file dialog headless: %v", err)

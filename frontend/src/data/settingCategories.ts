@@ -170,7 +170,7 @@ export const settingCategories: SettingCategory[] = [
       {
         key: "remoteApiEnabled",
         label: "Enable Remote API",
-        description: "Run an HTTP server so companion apps (e.g. Android) can browse the library and trigger playback. Restart required to apply.",
+        description: "Let paired phones and computers browse the library and cast through this computer. Restart required to apply.",
         type: "boolean",
       },
       {
@@ -181,12 +181,6 @@ export const settingCategories: SettingCategory[] = [
         min: 1024,
         max: 65535,
         step: 1,
-      },
-      {
-        key: "remoteApiToken",
-        label: "Remote API Token",
-        description: "Optional shared secret. When set, clients must send it as the X-Cast-Token header. Leave blank for open LAN access.",
-        type: "password",
       },
     ],
   },

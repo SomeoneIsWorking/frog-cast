@@ -20,7 +20,7 @@ S003 is the current focus.
 | S003 | Background downloads, extraction, translation, progress, cancellation, and resume preserve valid state | partial | S002 | G001 |
 | S004 | Embedded, nearby, external, translated, and burned-in subtitle workflows are available per episode | partial | S002 | G001 |
 | S005 | Library scanning, identification, organization, seasons, episodes, and torrent submission support media management | partial | S002 | G001 |
-| S006 | A token-protected advertised Remote API exposes library, playback, subtitle, translation, and settings operations | partial | S001, S004, S005 | G001 |
+| S006 | An advertised Remote API for paired devices exposes library, playback, subtitle, translation, and settings operations | partial | S001, S004, S005 | G001 |
 | S007 | Chromecast devices are discovered automatically over mDNS | partial | — | G001 |
 | S008 | Play, pause, stop, seek, volume, and mute control the selected Chromecast | partial | S007 | G001 |
 | S009 | Local files can be probed, prepared, and cast | partial | S007 | G001 |
@@ -31,7 +31,7 @@ S003 is the current focus.
 | S014 | Subtitles can be translated, synchronized, exported, or burned into video | partial | S013 | G001 |
 | S015 | Shows are identified and organized into seasons and episodes in a local library | partial | S009 | G001 |
 | S016 | Torrent submissions enter the same managed media workflow | partial | S015 | G001 |
-| S017 | Remote API access is authenticated by token and advertised only through the configured scope | partial | S006 | G001 |
+| S017 | Only devices paired with an instance control it | partial | S006 | G001 |
 | S018 | A headless instance runs as a systemd user service and serves remote clients with no window | partial | S006 | G001 |
 | S019 | Frog Cast Remote (Android) browses the library, extracts web page streams in its WebView, casts, and controls playback, tracks, volume and recast | partial | S006 | G001 |
 
@@ -74,7 +74,7 @@ Gap: full-library migration, conflict, and partial-failure behavior remains unve
 
 ### S006 — Companion API
 
-The configurable API uses token authentication, mDNS advertisement, and routes for the documented remote
+The configurable API uses pairing, mDNS advertisement, and routes for the documented remote
 operations consumed by Frog Cast Remote.
 
 The desktop app shows and casts through a chosen instance: history, web pages, films, settings (issue 0013).
@@ -137,8 +137,8 @@ lacks a durable integration run.
 
 ### S017 — Remote API security and discovery
 
-The configurable API uses token authentication and mDNS advertisement. Gap: positive and negative
-protocol controls for scope, authentication, and the complete endpoint set are absent.
+Only paired devices reach the API (plan 0019); everyone on the network can find an instance and ask. Gap: the API is
+plain HTTP (caveats).
 
 ### S018 — Headless user service
 

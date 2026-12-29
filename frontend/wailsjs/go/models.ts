@@ -15,6 +15,7 @@ export namespace castapi {
 	    host: string;
 	    port: number;
 	    url: string;
+	    token: string;
 	}
 	export interface CastSelection {
 	    videoTrack: number;
@@ -262,7 +263,6 @@ export namespace main {
 	    tmdbApiKey: string;
 	    remoteApiEnabled: boolean;
 	    remoteApiPort: number;
-	    remoteApiToken: string;
 	    qbtURL: string;
 	    qbtUser: string;
 	    qbtPass: string;

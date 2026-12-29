@@ -5,7 +5,9 @@ import {castapi} from '../models';
 import {main} from '../models';
 import {ffmpeg} from '../models';
 
-export function ApplyRemoteAPISettings(arg1:boolean,arg2:number,arg3:string):Promise<void>;
+export function AnswerPairing(arg1:string,arg2:boolean):Promise<void>;
+
+export function ApplyRemoteAPISettings(arg1:boolean,arg2:number):Promise<void>;
 
 export function CancelSeasonTranslation():Promise<void>;
 
@@ -116,6 +118,10 @@ export function RemoteOpenPage(arg1:string,arg2:string,arg3:string):Promise<cast
 export function RemoteOrganizeExecute(arg1:string,arg2:string,arg3:Array<castapi.OrganizeMove>):Promise<void>;
 
 export function RemoteOrganizePreview(arg1:string,arg2:string,arg3:castapi.LibraryScanResult):Promise<Array<castapi.OrganizeMove>>;
+
+export function RemotePair(arg1:string,arg2:string):Promise<void>;
+
+export function RemotePaired(arg1:string,arg2:string):Promise<boolean>;
 
 export function RemotePing(arg1:string,arg2:string):Promise<boolean>;
 

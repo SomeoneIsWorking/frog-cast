@@ -87,6 +87,9 @@ func (c *Client) do(method, path string, body, out any) error {
 			if er.NeedsExtraction {
 				return fmt.Errorf("remote: %s: %w", er.Error, ErrNeedsExtraction)
 			}
+			if er.NeedsPairing {
+				return ErrNotPaired
+			}
 			return fmt.Errorf("remote: %s", er.Error)
 		}
 		return fmt.Errorf("remote: status %s", resp.Status)
@@ -106,6 +109,18 @@ func (c *Client) Ping() (bool, error) {
 		return false, err
 	}
 	return resp.OK, nil
+}
+
+// Name is what the instance calls itself, as discovery names it.
+func (c *Client) Name() (string, error) {
+	var resp PingResponse
+	if err := c.do(http.MethodGet, "/ping", nil, &resp); err != nil {
+		return "", err
+	}
+	if resp.Name == "" {
+		return "", errors.New("the instance is too old to pair with; update Frog Cast there")
+	}
+	return resp.Name, nil
 }
 
 func (c *Client) Library() ([]LibraryItem, error) {

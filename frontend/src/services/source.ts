@@ -9,7 +9,7 @@ export interface Source {
   kind: "local" | "remote";
   name: string; // "This computer" or the remote instance name
   base: string; // "" for local, e.g. "http://fedora.local:9999" for remote
-  token: string; // remote auth token ("" = none / local)
+  token: string; // this device's key for the instance; "" for local
 }
 
 export const LOCAL_SOURCE: Source = {

@@ -8,6 +8,8 @@ type CastInstance struct {
 	Host string `json:"host"`
 	Port int    `json:"port"`
 	URL  string `json:"url"`
+	// Token is this device's key for the instance, once it asked to pair.
+	Token string `json:"token"`
 }
 
 // RemoteDevice is a cast target reported by a remote instance's /devices.
@@ -233,6 +235,8 @@ type TranslationAnswer struct {
 type PingResponse struct {
 	OK        bool   `json:"ok"`
 	AppName   string `json:"app"`
+	Name      string `json:"name"`    // the instance's
+	Casting   bool   `json:"casting"` // something is being cast
 	Timestamp string `json:"timestamp"`
 }
 
@@ -250,6 +254,8 @@ type ErrorResponse struct {
 	// NeedsExtraction: the page has to be extracted in a browser someone can
 	// see first; send it with /extracted from a controller that can, then /play.
 	NeedsExtraction bool `json:"needsExtraction,omitempty"`
+	// NeedsPairing: the device has to pair with the instance first.
+	NeedsPairing bool `json:"needsPairing,omitempty"`
 }
 
 // ExtractedPage is a web page's stream as a controller's browser found it,

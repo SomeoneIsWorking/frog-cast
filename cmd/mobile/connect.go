@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os/exec"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -19,7 +20,7 @@ import (
 const (
 	prefBaseURL = "baseURL"
 	prefName    = "instanceName"
-	prefToken   = "token"
+	prefSecret  = "deviceSecret"
 )
 
 // showConnect lists the instances found on the LAN (searched on open) and
@@ -27,10 +28,6 @@ const (
 func (u *ui) showConnect() {
 	u.closeSession()
 	prefs := u.fyneApp.Preferences()
-
-	token := widget.NewPasswordEntry()
-	token.SetPlaceHolder("Token (if the instance has one)")
-	token.SetText(prefs.String(prefToken))
 
 	// connect opens the instance's screens once it answers; until then the
 	// instance list stays, saying it is connecting or why it can't.
@@ -47,9 +44,10 @@ func (u *ui) showConnect() {
 		busy = true
 		connecting.SetText("Connecting to " + name + "…")
 		connecting.Show()
-		client := castapi.New(base, token.Text)
 		go func() {
-			st, err := client.State()
+			client, st, err := u.join(base, func() {
+				connecting.SetText("Press Allow on " + name + " to let this phone in.")
+			})
 			fyne.Do(func() {
 				busy = false
 				if err != nil {
@@ -59,7 +57,6 @@ func (u *ui) showConnect() {
 				connecting.Hide()
 				prefs.SetString(prefBaseURL, base)
 				prefs.SetString(prefName, name)
-				prefs.SetString(prefToken, token.Text)
 				u.openSession(name, client, st)
 			})
 		}()
@@ -144,7 +141,7 @@ func (u *ui) showConnect() {
 		}
 		connect(strings.TrimPrefix(base, "http://"), base)
 	})
-	manualForm := container.NewVBox(address, token, manual)
+	manualForm := container.NewVBox(address, manual)
 	more := widget.NewAccordion(widget.NewAccordionItem("Connect by address", manualForm))
 
 	logo, _ := badge(theme.MediaVideoIcon())
@@ -161,6 +158,45 @@ func (u *ui) showConnect() {
 	u.window.SetContent(container.New(layout.NewCustomPaddedLayout(12, 12, 14, 14), container.NewBorder(
 		container.NewVBox(top...), card(more), nil, nil, found)))
 	search()
+}
+
+// join connects to an instance, pairing with it first if it doesn't know this
+// phone; asking runs when someone there has to allow it.
+func (u *ui) join(base string, asking func()) (*castapi.Client, *castapi.PlaybackState, error) {
+	name, err := castapi.New(base, "").Name()
+	if err != nil {
+		return nil, nil, err
+	}
+	client := castapi.New(base, castapi.DeviceKey(u.deviceSecret(), name))
+	st, err := client.State()
+	if errors.Is(err, castapi.ErrNotPaired) {
+		fyne.Do(asking)
+		if err := client.Pair(phoneName()); err != nil {
+			return nil, nil, err
+		}
+		st, err = client.State()
+	}
+	return client, st, err
+}
+
+// deviceSecret is made on the first use and kept.
+func (u *ui) deviceSecret() string {
+	prefs := u.fyneApp.Preferences()
+	secret := prefs.String(prefSecret)
+	if secret == "" {
+		secret = castapi.NewDeviceSecret()
+		prefs.SetString(prefSecret, secret)
+	}
+	return secret
+}
+
+// phoneName is the phone's model, for whoever allows it.
+func phoneName() string {
+	out, err := exec.Command("getprop", "ro.product.model").Output()
+	if name := strings.TrimSpace(string(out)); err == nil && name != "" {
+		return name
+	}
+	return "Phone"
 }
 
 // connectFailure says why an instance didn't let the phone in: no answer
