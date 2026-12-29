@@ -19,4 +19,5 @@ pairing was considered the same day and dropped by the user as excessive.
 ## Progress
 
 Built 2026-12-30: `docs/REMOTE_PARITY_PLAN.md`, Pairing. Seen with two instances on one machine (the notification
-answered on a message bus of its own) and in the desktop's dialog. Left: pairing the phone and the Mac.
+answered on a message bus of its own) and in the desktop's dialog. The user's phone is paired and gets the history with
+its key. Left: the Mac, asked for through its session.
