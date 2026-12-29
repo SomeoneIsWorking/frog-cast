@@ -14,3 +14,5 @@ cannot be cast; after a restart it is only a folder in the cache.
 - Each film can be cast, continued or deleted by itself from the list.
 - On this machine and on another instance, the phone app included.
 - It goes with automatic deletion (plan 0014): what is kept has to be visible to decide what goes.
+
+The user met this with a film of their own, which was lost with the old cache in `/tmp`.

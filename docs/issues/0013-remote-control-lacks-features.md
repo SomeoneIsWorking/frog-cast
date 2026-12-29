@@ -12,3 +12,7 @@ updated: 2026-12-29
 Reported 2026-12-29 (Mac, desktop app attached to the Fedora instance): used as a remote, the app
 misses features it has for its own machine. The example given is the cast history of the Fedora
 instance. Everything shown for this machine is to be there for another instance too.
+
+Added 2026-12-29 (Mac): casting a web page URL through another instance seems impossible; only files
+appear to work. URLs have to be castable there too, first of all from the Mac. This and the cast
+history come before the rest.
