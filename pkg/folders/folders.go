@@ -21,9 +21,14 @@ func GetConfig() string {
 	return filepath.Join(configDir, appName)
 }
 
-// Cache returns the application cache directory path
+// Cache returns the application cache directory path. It is on disk: a system
+// temp folder can live in memory, and a film fills that.
 func Cache() string {
-	return filepath.Join(os.TempDir(), appName+"-cache")
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		cacheDir = GetConfig()
+	}
+	return filepath.Join(cacheDir, appName, "media")
 }
 
 func Video(fileNameOrUrl string) string {

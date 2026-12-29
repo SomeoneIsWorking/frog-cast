@@ -34,6 +34,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("HOME", dir)
 	os.Setenv("XDG_CONFIG_HOME", dir)
+	os.Setenv("XDG_CACHE_HOME", dir)
 	os.Setenv("TMPDIR", dir)
 	code := m.Run()
 	os.RemoveAll(dir)

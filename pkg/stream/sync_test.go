@@ -183,10 +183,17 @@ func assertInSync(t *testing.T, source string, flash, beep []float64) {
 
 var frameRates = []string{"24000/1001", "25", "30000/1001", "60"}
 
+// cacheInTempDir keeps a test's films out of the user's cache.
+func cacheInTempDir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CACHE_HOME", dir)
+}
+
 func TestLocalFilmStaysInSync(t *testing.T) {
 	for _, fps := range frameRates {
 		t.Run(strings.ReplaceAll(fps, "/", ":"), func(t *testing.T) {
-			t.Setenv("TMPDIR", t.TempDir())
+			cacheInTempDir(t)
 			source := film(t, fps)
 			handler := NewLocalHandler(source, options.StreamOptions{Subtitle: options.SubtitleCastOptions{Path: "none"}})
 			playlist, err := handler.ServeTrackPlaylist(context.Background(), "video")
@@ -239,7 +246,7 @@ func TestFreshRemoteFilmStaysInSync(t *testing.T) {
 	for _, segmentType := range []string{"mpegts", "fmp4"} {
 		for _, fps := range frameRates {
 			t.Run(segmentType+" "+strings.ReplaceAll(fps, "/", ":"), func(t *testing.T) {
-				t.Setenv("TMPDIR", t.TempDir())
+				cacheInTempDir(t)
 				source := film(t, fps)
 				base := site(t, source, segmentType, 0.1)
 				video, audio := &url.URL{Path: "video.m3u8"}, &url.URL{Path: "audio.m3u8"}

@@ -135,6 +135,7 @@ func (a *App) startServices(ctx context.Context) error {
 	// Wire the library scanner in so /library serves real items instead of
 	// the history fallback.
 	a.httpServer.SetLibraryLister(a)
+	deleteUnusedMedia()
 	return a.mediaServer.Start()
 }
 
@@ -323,9 +324,20 @@ func (a *App) streamOptionsFor(castOptions *options.CastOptions, style *castapi.
 	}
 }
 
+// deleteUnusedMedia keeps the cache from growing; a failure never stops a cast.
+func deleteUnusedMedia() {
+	if err := folders.DeleteUnused(); err != nil {
+		logger.Warn("Failed to delete unused cached media", "error", err)
+	}
+}
+
 // prepareStream builds the stream handler for the media and installs it on
 // the media server. It returns the media's display name and duration.
 func (a *App) prepareStream(fileNameOrUrl string, opts options.StreamOptions) (string, float64, error) {
+	if err := folders.MarkUsed(fileNameOrUrl); err != nil {
+		logger.Warn("Failed to mark cached media as used", "error", err)
+	}
+	deleteUnusedMedia()
 	if isWebURL(fileNameOrUrl) {
 		logger.Info("Preparing remote stream", "url", fileNameOrUrl)
 		manager, err := a.RemoteManager.GetMedia(fileNameOrUrl)
