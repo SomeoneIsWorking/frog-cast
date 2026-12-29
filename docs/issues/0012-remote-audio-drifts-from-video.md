@@ -1,11 +1,12 @@
 ---
 id: 0012
 title: A remote stream's audio drifts from its picture on the TV
-status: resolved
+status: open
 symptom: "Bolt (filmmakinesi) on the TV, half an hour in: audio about half a second off the picture"
 state_items: [S002, S010]
 tags: [remote, hls, sync]
 created: 2026-12-21
+updated: 2026-12-29
 ---
 
 Reported 2026-12-21 (Fedora PC, casting to the TV at 192.168.1.100): a remote HLS film with
@@ -33,3 +34,9 @@ perhaps the constant 40 ms the transcode adds, and that this is acceptable.
 Left, optional: the remote transcode's mux shift differs by 40 ms between tracks (video 1.419 s,
 audio 1.379 s, from `-copyts` with ffmpeg's mpegts mux delay and the AAC encoder's priming).
 Removing it is not required.
+
+Reopened 2026-12-29 (Fedora PC): the user wants the desync fix to hold for every re-encoded film, not
+only for the one it was made on. It does not yet: a start time is read only from a segment already
+downloaded, and the receiver asks for the playlists once, when the cast starts. The film of
+2026-12-21 was fully downloaded by then; a film cast fresh is still placed by its declared durations
+and drifts as before. Fragmented MP4 sources are never measured at all.
