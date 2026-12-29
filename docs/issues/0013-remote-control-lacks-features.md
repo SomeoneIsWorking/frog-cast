@@ -28,6 +28,8 @@ The code could read another instance's history since ea405af, but the desktop's 
 - The player bar found another instance's cast only at startup, and the translation window, subtitle files
   and most settings always acted on this machine.
 
+The Mac's copy was also old: built 2026-11-16, two days before ea405af, so it had no history reading at all.
+
 ## Fix
 
 One instance picker in the header decides what the whole app shows and casts from, and web pages go through
@@ -35,4 +37,5 @@ that instance (`docs/REMOTE_PARITY_PLAN.md`, Phase 9, with what stays out of rea
 
 Seen with two instances on the Fedora PC, on a network of their own without a TV: a page the second instance
 refused was extracted by the first with the Chromium code the Mac uses, sent, cast and listed in the second's
-history. Not seen: the Mac itself, and a site that ties its links to the address that opened the page.
+history. On the Mac, 78f0c1b is installed and its code reads the Fedora instance's history (2026-12-30). Not seen:
+the Mac's window, and a site that ties its links to the address that opened the page.
