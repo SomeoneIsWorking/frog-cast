@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"frog-cast/pkg/ffmpeg"
@@ -32,6 +33,11 @@ type RemoteHandler struct {
 	// timelineEpoch is the date-time of media time zero, shared by every track
 	// so the receiver lines them up by their real timestamps.
 	timelineEpoch time.Time
+
+	// placed guards starts: where each track's segments go on that timeline,
+	// settled once so every playlist of a cast agrees.
+	placed sync.Once
+	starts map[*remote.TrackManager][]float64
 }
 
 // NewRemoteHandler creates a new HLS handler
@@ -92,6 +98,41 @@ func (this *RemoteHandler) getTrackManager(trackType string) *remote.TrackManage
 	return this.AudioManager
 }
 
+// segmentStarts places the segments of the cast's tracks by their media, since a
+// source's declared durations can drift from it. Two tracks share a clock only
+// if both were measured; otherwise each starts at zero.
+func (this *RemoteHandler) segmentStarts(ctx context.Context) map[*remote.TrackManager][]float64 {
+	this.placed.Do(func() {
+		tracks := []*remote.TrackManager{this.VideoManager}
+		if this.AudioManager != nil {
+			tracks = append(tracks, this.AudioManager)
+		}
+		timelines := make([]remote.Timeline, len(tracks))
+		var measuring sync.WaitGroup
+		for i, track := range tracks {
+			measuring.Go(func() { timelines[i] = track.MeasureTimeline(context.WithoutCancel(ctx)) })
+		}
+		measuring.Wait()
+
+		sharedClock := true
+		for _, timeline := range timelines {
+			sharedClock = sharedClock && timeline.Measured
+		}
+		this.starts = map[*remote.TrackManager][]float64{}
+		for i, track := range tracks {
+			starts := timelines[i].Starts
+			if !sharedClock && len(starts) > 0 {
+				zero := starts[0]
+				for index := range starts {
+					starts[index] -= zero
+				}
+			}
+			this.starts[track] = starts
+		}
+	})
+	return this.starts
+}
+
 // ServeTrackPlaylist generates video or audio track playlists
 func (this *RemoteHandler) ServeTrackPlaylist(ctx context.Context, trackType string) (string, error) {
 	trackManager := this.getTrackManager(trackType)
@@ -101,28 +142,8 @@ func (this *RemoteHandler) ServeTrackPlaylist(ctx context.Context, trackType str
 	playlist.Map = nil
 	playlist.Segments = make([]*hls.Segment, len(trackManager.Manifest.Segments))
 
-	// Each segment is placed at its media start time, read from the downloaded
-	// segment, because a source's declared durations can drift from its media
-	// (one source's video ran 0.65 s ahead of its declared timeline by 1400 s).
-	// A segment not yet downloaded is placed from its neighbours' declared
-	// durations.
 	segments := trackManager.Manifest.Segments
-	starts := make([]float64, len(segments))
-	firstKnown := -1
-	for index := range segments {
-		if start, ok := trackManager.SegmentStart(index); ok {
-			starts[index] = start
-			if firstKnown < 0 {
-				firstKnown = index
-			}
-		} else if index > 0 {
-			starts[index] = starts[index-1] + segments[index-1].Duration
-		}
-	}
-	for index := firstKnown - 1; index >= 0; index-- {
-		starts[index] = starts[index+1] - segments[index].Duration
-	}
-
+	starts := this.segmentStarts(ctx)[trackManager]
 	for index, segment := range segments {
 		copy := *segment
 		if index+1 < len(segments) && starts[index+1] > starts[index] {

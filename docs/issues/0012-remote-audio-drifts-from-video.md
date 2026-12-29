@@ -40,3 +40,18 @@ only for the one it was made on. It does not yet: a start time is read only from
 downloaded, and the receiver asks for the playlists once, when the cast starts. The film of
 2026-12-21 was fully downloaded by then; a film cast fresh is still placed by its declared durations
 and drifts as before. Fragmented MP4 sources are never measured at all.
+
+Fix, 2026-12-29: `TrackManager.MeasureTimeline` (`pkg/remote/timeline.go`) downloads a track's first,
+middle and last segments before the playlist is served, and places the segments between measured ones
+by spreading the difference evenly over them. Fragmented MP4 is measured with ffprobe. If one of the
+two tracks cannot be measured, both start at zero instead of on different clocks. The timeline is
+settled once per cast. A segment whose clock jumps (a spliced advert) falls back to declared durations.
+
+`pkg/stream/sync_test.go` casts a flash-and-beep film through the shipping re-encode, places the served
+segments as the receiver does and measures sound against picture: local files, and remote films with
+nothing downloaded whose video playlist is 0.1 s short per segment, as MPEG-TS and fragmented MP4, at
+23.976, 25, 29.97 and 60 fps, asked for last to first. Before the fix a fresh film was 743 ms off after
+32 s; now at most 23 ms, of which 21 ms is the AAC encoder's constant priming. Local files, re-encoded
+from one file with the 2026-06-21 fix (18512a5), are within 18 ms. The test refuses more than 45 ms.
+
+Open until a film cast fresh has been heard in sync on the TV.

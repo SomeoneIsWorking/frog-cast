@@ -9,9 +9,7 @@ import (
 	"sync"
 	"frog-cast/pkg/filehelper"
 	"frog-cast/pkg/hls"
-	"frog-cast/pkg/logger"
 	"frog-cast/pkg/mix"
-	"frog-cast/pkg/mpegts"
 
 	"github.com/pkg/errors"
 )
@@ -38,10 +36,6 @@ type TrackManager struct {
 	fetching     map[int]*segmentFetch
 	aheadFrom    int
 	aheadRunning bool
-
-	// startMu guards starts: the media start time of each downloaded segment.
-	startMu sync.Mutex
-	starts  map[int]float64
 }
 
 type DownloadStatusQeuryResponse struct {
@@ -286,37 +280,6 @@ func (this *TrackManager) statusUpdate() {
 	case this.cacheChannel <- 0:
 	default:
 	}
-}
-
-// SegmentStart is the media start time in seconds of a downloaded transport
-// stream segment, read from its timestamps; false while it is not downloaded or
-// the track's segments are not transport streams.
-func (this *TrackManager) SegmentStart(segmentIndex int) (float64, bool) {
-	if this.Manifest.Map != nil {
-		return 0, false
-	}
-	this.fetchMu.Lock()
-	downloaded := this.DownloadedSegments[segmentIndex]
-	this.fetchMu.Unlock()
-	if !downloaded {
-		return 0, false
-	}
-
-	this.startMu.Lock()
-	defer this.startMu.Unlock()
-	if start, ok := this.starts[segmentIndex]; ok {
-		return start, true
-	}
-	start, err := mpegts.StartTime(getSegmentPath(this.Folder, segmentIndex))
-	if err != nil {
-		logger.Logger.Warn("Segment start unreadable; its declared duration places it", "type", this.TrackType, "segment", segmentIndex, "err", err)
-		return 0, false
-	}
-	if this.starts == nil {
-		this.starts = map[int]float64{}
-	}
-	this.starts[segmentIndex] = start
-	return start, true
 }
 
 func getSegmentPath(folder string, segmentIndex int) string {

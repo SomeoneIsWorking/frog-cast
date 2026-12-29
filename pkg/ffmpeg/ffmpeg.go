@@ -168,12 +168,22 @@ func buildSubtitleFilter(subtitle *SubtitleTranscodeOptions) string {
 
 // GetVideoDuration gets the duration of a video file using ffprobe
 func GetVideoDuration(videoPath string) (float64, error) {
+	return probeSeconds(videoPath, "duration")
+}
+
+// GetStartTime is the earliest presentation time in a media file, in seconds.
+func GetStartTime(path string) (float64, error) {
+	return probeSeconds(path, "start_time")
+}
+
+// probeSeconds reads one of ffprobe's format entries that is a time.
+func probeSeconds(path, entry string) (float64, error) {
 	initPaths(false)
 	cmd := exec.Command(ffprobePath,
 		"-v", "error",
-		"-show_entries", "format=duration",
+		"-show_entries", "format="+entry,
 		"-of", "default=noprint_wrappers=1:nokey=1",
-		videoPath,
+		path,
 	)
 
 	var out bytes.Buffer
@@ -183,13 +193,13 @@ func GetVideoDuration(videoPath string) (float64, error) {
 		return 0, fmt.Errorf("ffprobe failed: %w", err)
 	}
 
-	var duration float64
-	_, err = fmt.Sscanf(strings.TrimSpace(out.String()), "%f", &duration)
+	var seconds float64
+	_, err = fmt.Sscanf(strings.TrimSpace(out.String()), "%f", &seconds)
 	if err != nil {
-		return 0, fmt.Errorf("failed to parse duration: %w", err)
+		return 0, fmt.Errorf("failed to parse %s: %w", entry, err)
 	}
 
-	return duration, nil
+	return seconds, nil
 }
 
 func ExportEmbeddedSubtitles(videoPath string) error {

@@ -96,7 +96,8 @@ failure cases remain unverified.
 
 ### S010 — URL and HLS casting
 
-Remote URL and HLS extraction feed the shared playback pipeline. Gap: source, network, and recovery
+Remote URL and HLS extraction feed the shared playback pipeline. Sound stays within 23 ms of the
+picture in `pkg/stream/sync_test.go`; a freshly cast film is still to be heard on the TV (issue 0012). Gap: source, network, and recovery
 coverage remains incomplete.
 
 ### S011 — Transcoding and cache reuse
@@ -141,8 +142,9 @@ cast receiver with no Wails window; `tools/install_service.py` installs it as
 `packaging/systemd/frog-cast.service`. Verified on Fedora: the unit stays active
 across restarts, answers on the LAN, holds no display connection, and a remote
 `/play` hosts a stream that decodes from another client, and the user watched a
-cast to the TV through it (plan 0001). Gap: pages that need a browser engine are
-refused headless and the phone extracts them (S019); issue 0008.
+cast to the TV through it (plan 0001). Sleep is held off while media is requested
+(`pkg/inhibitor`, issue 0008). Gap: pages that need a browser engine are
+refused headless and the phone extracts them (S019).
 
 ### S019 — Frog Cast Remote
 
