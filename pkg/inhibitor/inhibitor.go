@@ -1,93 +1,104 @@
+// Package inhibitor keeps the machine awake while the media server is feeding a cast.
 package inhibitor
 
 import (
+	"bytes"
 	"fmt"
-	"os"
+	"io"
 	"os/exec"
 	"runtime"
 	"sync"
 	"time"
+
 	"frog-cast/pkg/execresolver"
 	_logger "frog-cast/pkg/logger"
 )
 
-var InhibitorInstance = &Inhibitor{}
-var logger = _logger.Logger
+// leaseDuration outlasts what a receiver buffers between two requests, and a short pause.
+const leaseDuration = 10 * time.Minute
 
-// Inhibitor manages brief system sleep inhibition during streaming
-type Inhibitor struct {
-	cmd      *exec.Cmd
-	mu       sync.Mutex
-	timer    *time.Timer
-	autoStop bool
-}
+var shared = &Inhibitor{lease: leaseDuration}
 
-// Refresh starts or refreshes sleep inhibition for a brief period (auto-stops after duration)
+// Refresh keeps sleep off for leaseDuration from now.
 func Refresh() {
-	inhibitor, err := startInhibitor()
-	if err != nil {
-		logger.Error("Failed to start inhibitor", "err", err)
+	if err := shared.Refresh(); err != nil {
+		_logger.Logger.Error("Sleep stays allowed while casting", "error", err)
 	}
-
-	inhibitor.Process.Kill()
-
 }
 
-func startInhibitor() (*exec.Cmd, error) {
-	var cmd *exec.Cmd
+// Inhibitor holds sleep off through one helper process, which lives until the
+// lease runs out.
+type Inhibitor struct {
+	lease time.Duration
 
+	mu     sync.Mutex
+	helper *helper
+	expiry *time.Timer
+}
+
+// helper is a running inhibit command around cat. Closing release ends cat and
+// with it the command; so does the end of this process, however it ends.
+type helper struct {
+	cmd     *exec.Cmd
+	release io.Closer
+	stderr  bytes.Buffer
+}
+
+// Refresh extends the lease, starting the helper if none is running.
+func (i *Inhibitor) Refresh() error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+
+	if i.helper != nil {
+		i.expiry.Reset(i.lease)
+		return nil
+	}
+	h, err := startHelper()
+	if err != nil {
+		return err
+	}
+	i.helper = h
+	i.expiry = time.AfterFunc(i.lease, func() { h.release.Close() })
+	go i.reap(h)
+	return nil
+}
+
+// reap waits for h to end, for whatever reason, so the next Refresh starts another.
+func (i *Inhibitor) reap(h *helper) {
+	err := h.cmd.Wait()
+	i.mu.Lock()
+	i.expiry.Stop()
+	i.helper = nil
+	i.mu.Unlock()
+	if err != nil {
+		_logger.Logger.Error("Sleep inhibitor ended", "error", err, "stderr", h.stderr.String())
+	}
+}
+
+func startHelper() (*helper, error) {
+	command, err := inhibitCommand()
+	if err != nil {
+		return nil, err
+	}
+	h := &helper{cmd: exec.Command(command[0], command[1:]...)}
+	h.cmd.Stderr = &h.stderr
+	if h.release, err = h.cmd.StdinPipe(); err != nil {
+		return nil, err
+	}
+	if err := h.cmd.Start(); err != nil {
+		return nil, fmt.Errorf("start sleep inhibitor: %w", err)
+	}
+	return h, nil
+}
+
+// inhibitCommand holds sleep off for as long as the cat it runs lives.
+func inhibitCommand() ([]string, error) {
 	switch runtime.GOOS {
 	case "darwin":
-		// macOS: use caffeinate
-		caffeinatePath := execresolver.Find("caffeinate")
-		cmd = exec.Command(caffeinatePath)
+		return []string{execresolver.Find("caffeinate"), "-i", "cat"}, nil
 	case "linux":
-		// Linux: try systemd-inhibit (systemd), then fallback to xdg-screensaver
-		if systemdPath, exists := execresolver.FindWithCheck("systemd-inhibit"); exists {
-			cmd = exec.Command(systemdPath, "--what=idle:sleep", "--who=frog-cast", "--why=Streaming media", "--mode=block", "sleep", "1")
-		} else if xdgPath, exists := execresolver.FindWithCheck("xdg-screensaver"); exists {
-			cmd = exec.Command(xdgPath, "suspend", fmt.Sprintf("%d", os.Getpid()))
-		}
-	case "windows":
-		// Windows: reset sleep timer via PowerShell
-		powershellPath := execresolver.Find("powershell")
-		cmd = exec.Command(powershellPath, "-Command", "[System.Threading.Thread]::CurrentThread.SetThreadExecutionState(1)")
+		return []string{execresolver.Find("systemd-inhibit"), "--what=idle:sleep", "--who=frog-cast",
+			"--why=Streaming media", "--mode=block", "cat"}, nil
 	}
-
-	if cmd == nil {
-		return nil, fmt.Errorf("sleep inhibition not supported on %s", runtime.GOOS)
-	}
-
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("failed to start sleep inhibitor command: %v", err)
-	}
-
-	return cmd, nil
-}
-
-// Stop allows system sleep again
-func (i *Inhibitor) Stop() {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-
-	// Cancel timer if exists
-	if i.timer != nil {
-		i.timer.Stop()
-		i.timer = nil
-	}
-
-	if i.cmd != nil && i.cmd.Process != nil {
-		i.cmd.Process.Kill()
-		i.cmd = nil
-		if logger != nil {
-			logger.Info("Sleep inhibition disabled")
-		}
-	}
-}
-
-// IsActive returns whether sleep inhibition is currently active
-func (i *Inhibitor) IsActive() bool {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	return i.cmd != nil && i.cmd.Process != nil
+	return nil, fmt.Errorf("sleep inhibition is not supported on %s", runtime.GOOS)
 }

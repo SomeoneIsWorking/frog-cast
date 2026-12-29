@@ -701,7 +701,11 @@ func (a *App) OpenMediaFolder(fileNameOrUrl string) error {
 	dir := folders.Video(fileNameOrUrl)
 	os.MkdirAll(dir, 0755)
 	cmd := exec.Command("open", dir)
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait() // reaps it; a file manager may stay open
+	return nil
 }
 
 func (a *App) Export() AppExports {
